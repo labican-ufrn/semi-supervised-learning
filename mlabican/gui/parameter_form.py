@@ -1,8 +1,10 @@
+import threading
+
 import customtkinter as ctk
 
+from mlabican.experiment_runner import run_experiments
 from mlabican.gui.parameter_validation import validate_parameters
 from mlabican.gui.theme import ThemeColor
-from mlabican.experiment_runner import run_experiments
 
 
 class ParameterForm(ctk.CTk):
@@ -252,10 +254,16 @@ class ParameterForm(ctk.CTk):
         self.parameters = result['parameters']
 
         self.status_label.configure(
-            text='Parâmetros validados com sucesso!',
-            text_color=ThemeColor.SUCCESS.value,
+            text='Executando experimentos...',
+            text_color=ThemeColor.PRIMARY.value,
         )
 
+        threading.Thread(
+            target=self.execute_experiments,
+            daemon=True,
+        ).start()
+
+    def execute_experiments(self):
         results = run_experiments(self.parameters)
         print(results)
 
