@@ -2,6 +2,7 @@ import customtkinter as ctk
 
 from mlabican.gui.parameter_validation import validate_parameters
 from mlabican.gui.theme import ThemeColor
+from mlabican.experiment_runner import run_experiments
 
 
 class ParameterForm(ctk.CTk):
@@ -255,7 +256,8 @@ class ParameterForm(ctk.CTk):
             text_color=ThemeColor.SUCCESS.value,
         )
 
-        print(self.parameters)
+        results = run_experiments(self.parameters)
+        print(results)
 
 
 if __name__ == '__main__':
