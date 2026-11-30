@@ -21,7 +21,6 @@ class DatasetFacade(BaseFacade):
         rng = np.random.RandomState(42)
         iris = datasets.load_iris()
         y_true = iris.target.copy()
-        print(f'Val {ssl_rate} - {type(ssl_rate)}')
 
         random_unlabeled_points = rng.rand(iris.target.shape[0]) < ssl_rate / 100
         iris.target[random_unlabeled_points] = -1
