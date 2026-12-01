@@ -1,4 +1,5 @@
 import time
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,15 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.tree import DecisionTreeClassifier
 
 from mlabican.flexcon import FlexCon
+
+warnings.filterwarnings(
+    'ignore',
+    message='X has feature names, but FlexCon was fitted without feature names',
+)
+warnings.filterwarnings(
+    'ignore',
+    message='X does not have valid feature names',
+)
 
 CLASSIFIERS = {
     'KNN': KNeighborsClassifier,
@@ -51,11 +61,9 @@ def run_experiments(parameters: dict, progress_callback=None):
     for dataset_path in datasets:
         dataset = pd.read_csv(dataset_path)
 
-        # Mantém os dados no formato Pandas
         x = dataset.iloc[:, :-1]
         y_true = dataset.iloc[:, -1]
 
-        # Seleciona as instâncias que ficarão sem rótulo
         y_partial = y_true.copy()
 
         unlabeled_indices = y_partial.sample(
@@ -85,40 +93,12 @@ def run_experiments(parameters: dict, progress_callback=None):
                 verbose=False,
             )
 
-            print(f'[{dataset_path.name}] Iniciando fit...', flush=True)
-
             start_time = time.time()
-            start_fit = time.time()
 
             model.fit(x, y_partial)
 
-            print(
-                f'[{dataset_path.name}] fit: {time.time() - start_fit:.2f}s',
-                flush=True,
-            )
-
-            start_predict = time.time()
             predictions = model.predict(x)
-
-            print(
-                f'[{dataset_path.name}] predict: '
-                f'{time.time() - start_predict:.2f}s',
-                flush=True,
-            )
-
-            start_proba = time.time()
             probabilities = model.predict_proba(x)
-
-            print(
-                f'[{dataset_path.name}] predict_proba: '
-                f'{time.time() - start_proba:.2f}s',
-                flush=True,
-            )
-
-            print(
-                f'[{dataset_path.name}] Calculando métricas...',
-                flush=True,
-            )
 
             accuracy = accuracy_score(y_true, predictions)
             f1 = f1_score(y_true, predictions, average='macro')
@@ -131,11 +111,6 @@ def run_experiments(parameters: dict, progress_callback=None):
                     probabilities,
                     multi_class='ovr',
                 )
-
-            print(
-                f'[{dataset_path.name}] Métricas concluídas.',
-                flush=True,
-            )
 
             elapsed_time = time.time() - start_time
 
@@ -154,7 +129,5 @@ def run_experiments(parameters: dict, progress_callback=None):
 
         if progress_callback is not None:
             progress_callback(completed_datasets / total_datasets)
-
-    print('Retornando resultados...', flush=True)
 
     return results
