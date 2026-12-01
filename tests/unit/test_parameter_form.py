@@ -14,9 +14,15 @@ class TestParameterForm(unittest.TestCase):
         self.app.update()
 
     def tearDown(self):
-        """Clean up the Tkinter instance after each test."""
+        """Clean up pending callbacks before destroying the window."""
         if self.app:
-            self.app.destroy()
+            try:
+                for callback in self.app.tk.call('after', 'info'):
+                    self.app.after_cancel(callback)
+
+                self.app.destroy()
+            except Exception:
+                pass
 
     def test_initial_ui_state(self):
         """Verify window title, default inputs, and unchecked classifiers."""
