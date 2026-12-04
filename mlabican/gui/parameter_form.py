@@ -3,6 +3,32 @@ import threading
 import customtkinter as ctk
 
 from mlabican.experiment_runner import run_experiments
+from mlabican.gui.constants import (
+    BUTTON_HEIGHT,
+    BUTTON_WIDTH,
+    CHECKBOX_SIZE,
+    ENTRY_HEIGHT,
+    ENTRY_WIDTH,
+    PAD_X_CHECKBOX,
+    PAD_X_CLASSIFIERS,
+    PAD_X_FIELD,
+    PAD_X_FRAME,
+    PAD_Y_BUTTON,
+    PAD_Y_CLASSIFIER,
+    PAD_Y_FIELD,
+    PAD_Y_FRAME,
+    PAD_Y_PROGRESS,
+    PAD_Y_SECTION,
+    PAD_Y_STATUS,
+    PAD_Y_TITLE,
+    PROGRESS_CORNER_RADIUS,
+    PROGRESS_HEIGHT,
+    PROGRESS_WIDTH,
+    STATUS_FONT_SIZE,
+    STATUS_WRAPLENGTH,
+    WINDOW_HEIGHT,
+    WINDOW_WIDTH,
+)
 from mlabican.gui.parameter_validation import validate_parameters
 from mlabican.gui.theme import ThemeColor
 
@@ -14,8 +40,8 @@ class ParameterForm(ctk.CTk):
         ctk.set_appearance_mode('dark')
 
         self.title('FlexCon - Configuração de Experimento')
-        self.geometry('650x650')
-        self.minsize(650, 650)
+        self.geometry(f'{WINDOW_WIDTH}x{WINDOW_HEIGHT}')
+        self.minsize(WINDOW_WIDTH, WINDOW_HEIGHT)
         self.resizable(True, True)
         self.configure(fg_color=ThemeColor.BACKGROUND.value)
 
@@ -25,7 +51,12 @@ class ParameterForm(ctk.CTk):
             corner_radius=15,
             fg_color=ThemeColor.SURFACE.value,
         )
-        self.frame.pack(pady=12, padx=40, fill='both', expand=True)
+        self.frame.pack(
+            pady=PAD_Y_FRAME,
+            padx=PAD_X_FRAME,
+            fill='both',
+            expand=True,
+        )
 
         # Título
         self.title_label = ctk.CTkLabel(
@@ -34,7 +65,7 @@ class ParameterForm(ctk.CTk):
             font=('Arial', 22, 'bold'),
             text_color=ThemeColor.TITLE.value,
         )
-        self.title_label.pack(pady=(12, 2))
+        self.title_label.pack(pady=PAD_Y_TITLE)
 
         self.subtitle_label = ctk.CTkLabel(
             self.frame,
@@ -42,7 +73,7 @@ class ParameterForm(ctk.CTk):
             font=('Arial', 12),
             text_color=ThemeColor.SUBTITLE.value,
         )
-        self.subtitle_label.pack(pady=(0, 8))
+        self.subtitle_label.pack(pady=PAD_Y_SECTION)
 
         # Percentual de dados rotulados
         self.label_percentage = ctk.CTkLabel(
@@ -51,18 +82,26 @@ class ParameterForm(ctk.CTk):
             font=('Arial', 12, 'bold'),
             text_color=ThemeColor.TEXT.value,
         )
-        self.label_percentage.pack(anchor='w', padx=65, pady=(2, 1))
+        self.label_percentage.pack(
+            anchor='w',
+            padx=PAD_X_FIELD,
+            pady=PAD_Y_FIELD,
+        )
 
         self.entry_percentage = ctk.CTkEntry(
             self.frame,
             placeholder_text='Ex: 50',
-            width=390,
-            height=32,
+            width=ENTRY_WIDTH,
+            height=ENTRY_HEIGHT,
             fg_color=ThemeColor.INPUT.value,
             border_color=ThemeColor.BORDER.value,
             text_color=ThemeColor.TEXT.value,
         )
-        self.entry_percentage.pack(anchor='w', padx=65, pady=(0, 2))
+        self.entry_percentage.pack(
+            anchor='w',
+            padx=PAD_X_FIELD,
+            pady=(0, 2),
+        )
 
         self.percentage_error_label = ctk.CTkLabel(
             self.frame,
@@ -70,7 +109,7 @@ class ParameterForm(ctk.CTk):
             text_color=ThemeColor.DANGER.value,
             font=('Arial', 10),
         )
-        self.percentage_error_label.pack(anchor='w', padx=65)
+        self.percentage_error_label.pack(anchor='w', padx=PAD_X_FIELD)
 
         # Threshold
         self.label_threshold = ctk.CTkLabel(
@@ -79,18 +118,26 @@ class ParameterForm(ctk.CTk):
             font=('Arial', 12, 'bold'),
             text_color=ThemeColor.TEXT.value,
         )
-        self.label_threshold.pack(anchor='w', padx=65, pady=(2, 1))
+        self.label_threshold.pack(
+            anchor='w',
+            padx=PAD_X_FIELD,
+            pady=PAD_Y_FIELD,
+        )
 
         self.entry_threshold = ctk.CTkEntry(
             self.frame,
             placeholder_text='Ex: 0.5',
-            width=390,
-            height=32,
+            width=ENTRY_WIDTH,
+            height=ENTRY_HEIGHT,
             fg_color=ThemeColor.INPUT.value,
             border_color=ThemeColor.BORDER.value,
             text_color=ThemeColor.TEXT.value,
         )
-        self.entry_threshold.pack(anchor='w', padx=65, pady=(0, 2))
+        self.entry_threshold.pack(
+            anchor='w',
+            padx=PAD_X_FIELD,
+            pady=(0, 2),
+        )
 
         self.threshold_error_label = ctk.CTkLabel(
             self.frame,
@@ -98,7 +145,7 @@ class ParameterForm(ctk.CTk):
             text_color=ThemeColor.DANGER.value,
             font=('Arial', 10),
         )
-        self.threshold_error_label.pack(anchor='w', padx=65)
+        self.threshold_error_label.pack(anchor='w', padx=PAD_X_FIELD)
 
         # Change Rate
         self.label_cr = ctk.CTkLabel(
@@ -107,18 +154,26 @@ class ParameterForm(ctk.CTk):
             font=('Arial', 12, 'bold'),
             text_color=ThemeColor.TEXT.value,
         )
-        self.label_cr.pack(anchor='w', padx=65, pady=(2, 1))
+        self.label_cr.pack(
+            anchor='w',
+            padx=PAD_X_FIELD,
+            pady=PAD_Y_FIELD,
+        )
 
         self.entry_cr = ctk.CTkEntry(
             self.frame,
             placeholder_text='Ex: 0.5',
-            width=390,
-            height=32,
+            width=ENTRY_WIDTH,
+            height=ENTRY_HEIGHT,
             fg_color=ThemeColor.INPUT.value,
             border_color=ThemeColor.BORDER.value,
             text_color=ThemeColor.TEXT.value,
         )
-        self.entry_cr.pack(anchor='w', padx=65, pady=(0, 2))
+        self.entry_cr.pack(
+            anchor='w',
+            padx=PAD_X_FIELD,
+            pady=(0, 2),
+        )
 
         self.cr_error_label = ctk.CTkLabel(
             self.frame,
@@ -126,7 +181,7 @@ class ParameterForm(ctk.CTk):
             text_color=ThemeColor.DANGER.value,
             font=('Arial', 10),
         )
-        self.cr_error_label.pack(anchor='w', padx=65)
+        self.cr_error_label.pack(anchor='w', padx=PAD_X_FIELD)
 
         # Classificadores
         self.label_classifiers = ctk.CTkLabel(
@@ -135,7 +190,11 @@ class ParameterForm(ctk.CTk):
             font=('Arial', 14, 'bold'),
             text_color=ThemeColor.TITLE.value,
         )
-        self.label_classifiers.pack(anchor='w', padx=65, pady=(5, 3))
+        self.label_classifiers.pack(
+            anchor='w',
+            padx=PAD_X_FIELD,
+            pady=(5, 3),
+        )
 
         self.classifiers = [
             'KNN',
@@ -152,7 +211,10 @@ class ParameterForm(ctk.CTk):
             self.frame,
             fg_color='transparent',
         )
-        self.classifier_frame.pack(anchor='w', padx=65)
+        self.classifier_frame.pack(
+            anchor='w',
+            padx=PAD_X_CLASSIFIERS,
+        )
 
         for index, classifier in enumerate(self.classifiers):
             var = ctk.BooleanVar(value=False)
@@ -162,8 +224,8 @@ class ParameterForm(ctk.CTk):
                 text=classifier,
                 variable=var,
                 font=('Arial', 11),
-                checkbox_width=18,
-                checkbox_height=18,
+                checkbox_width=CHECKBOX_SIZE,
+                checkbox_height=CHECKBOX_SIZE,
                 fg_color=ThemeColor.PRIMARY.value,
                 hover_color=ThemeColor.PRIMARY_HOVER.value,
                 text_color=ThemeColor.TEXT.value,
@@ -175,8 +237,8 @@ class ParameterForm(ctk.CTk):
             checkbox.grid(
                 row=row,
                 column=column,
-                padx=(0, 30),
-                pady=3,
+                padx=PAD_X_CHECKBOX,
+                pady=PAD_Y_CLASSIFIER,
                 sticky='w',
             )
 
@@ -188,26 +250,29 @@ class ParameterForm(ctk.CTk):
             text_color=ThemeColor.DANGER.value,
             font=('Arial', 10),
         )
-        self.classifiers_error_label.pack(anchor='w', padx=65)
+        self.classifiers_error_label.pack(
+            anchor='w',
+            padx=PAD_X_FIELD,
+        )
 
         # Botão de execução
         self.button_confirm = ctk.CTkButton(
             self.frame,
             text='Confirmar parâmetros',
-            width=390,
-            height=36,
+            width=BUTTON_WIDTH,
+            height=BUTTON_HEIGHT,
             fg_color=ThemeColor.PRIMARY.value,
             hover_color=ThemeColor.PRIMARY_HOVER.value,
             command=self.collect_parameters,
         )
-        self.button_confirm.pack(pady=(7, 5))
+        self.button_confirm.pack(pady=PAD_Y_BUTTON)
 
         # Barra de progresso
         self.progress_bar = ctk.CTkProgressBar(
             self.frame,
-            width=390,
-            height=14,
-            corner_radius=8,
+            width=PROGRESS_WIDTH,
+            height=PROGRESS_HEIGHT,
+            corner_radius=PROGRESS_CORNER_RADIUS,
             progress_color=ThemeColor.PROGRESS.value,
             fg_color=ThemeColor.PROGRESS_BACKGROUND.value,
         )
@@ -217,9 +282,9 @@ class ParameterForm(ctk.CTk):
         self.status_label = ctk.CTkLabel(
             self.frame,
             text='',
-            font=('Arial', 11),
+            font=('Arial', STATUS_FONT_SIZE),
             text_color=ThemeColor.TEXT.value,
-            wraplength=450,
+            wraplength=STATUS_WRAPLENGTH,
         )
 
     def collect_parameters(self):
@@ -268,12 +333,12 @@ class ParameterForm(ctk.CTk):
 
         # Mostra a barra somente após a validação e o clique
         self.progress_bar.set(0)
-        self.progress_bar.pack(pady=(5, 2))
+        self.progress_bar.pack(pady=PAD_Y_PROGRESS)
         self.status_label.configure(
             text='Executando experimentos...',
             text_color=ThemeColor.SUCCESS.value,
         )
-        self.status_label.pack(pady=(0, 5))
+        self.status_label.pack(pady=PAD_Y_STATUS)
 
         self.button_confirm.configure(
             state='disabled',
