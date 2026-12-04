@@ -20,3 +20,7 @@ class ThemeColor(tuple, Enum):
     # Mensagens
     DANGER = ('#DC2626', '#F87171')
     SUCCESS = ('#16A34A', '#4ADE80')
+
+    # Barra de progresso
+    PROGRESS = ('#16A34A', '#39D98A')
+    PROGRESS_BACKGROUND = ('#E2E8F0', '#34445A')

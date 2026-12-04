@@ -86,7 +86,7 @@ class TestParameterForm(unittest.TestCase):
 
         self.assertEqual(
             self.app.status_label.cget('text_color'),
-            '#39D98A',
+            ThemeColor.SUCCESS.value,
         )
 
         self.assertEqual(self.app.progress_bar.get(), 0)

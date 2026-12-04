@@ -208,8 +208,8 @@ class ParameterForm(ctk.CTk):
             width=390,
             height=14,
             corner_radius=8,
-            progress_color='#39D98A',
-            fg_color='#34445A',
+            progress_color=ThemeColor.PROGRESS.value,
+            fg_color=ThemeColor.PROGRESS_BACKGROUND.value,
         )
         self.progress_bar.set(0)
 
@@ -271,7 +271,7 @@ class ParameterForm(ctk.CTk):
         self.progress_bar.pack(pady=(5, 2))
         self.status_label.configure(
             text='Executando experimentos...',
-            text_color='#39D98A',
+            text_color=ThemeColor.SUCCESS.value,
         )
         self.status_label.pack(pady=(0, 5))
 
@@ -294,7 +294,7 @@ class ParameterForm(ctk.CTk):
         self.status_label.configure(
             text=f'Experimentos concluídos com sucesso! '
             f'{len(results)} resultados gerados.',
-            text_color='#39D98A',
+            text_color=ThemeColor.SUCCESS.value,
         )
 
         self.button_confirm.configure(
