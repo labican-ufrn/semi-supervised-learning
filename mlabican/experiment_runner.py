@@ -1,5 +1,4 @@
 import time
-import warnings
 from pathlib import Path
 
 import numpy as np
@@ -17,15 +16,6 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.tree import DecisionTreeClassifier
 
 from mlabican.flexcon import FlexCon
-
-warnings.filterwarnings(
-    'ignore',
-    message='X has feature names, but FlexCon was fitted without feature names',
-)
-warnings.filterwarnings(
-    'ignore',
-    message='X does not have valid feature names',
-)
 
 CLASSIFIERS = {
     'KNN': KNeighborsClassifier,
@@ -64,6 +54,8 @@ def run_experiments(parameters: dict, progress_callback=None):
         x = dataset.iloc[:, :-1]
         y_true = dataset.iloc[:, -1]
 
+        x_array = x.to_numpy()
+
         y_partial = y_true.copy()
 
         unlabeled_indices = y_partial.sample(
@@ -95,10 +87,10 @@ def run_experiments(parameters: dict, progress_callback=None):
 
             start_time = time.time()
 
-            model.fit(x, y_partial)
+            model.fit(x_array, y_partial)
 
-            predictions = model.predict(x)
-            probabilities = model.predict_proba(x)
+            predictions = model.predict(x_array)
+            probabilities = model.predict_proba(x_array)
 
             accuracy = accuracy_score(y_true, predictions)
             f1 = f1_score(y_true, predictions, average='macro')
