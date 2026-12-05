@@ -1,3 +1,4 @@
+import copy
 import threading
 
 import customtkinter as ctk
@@ -345,8 +346,11 @@ class ParameterForm(ctk.CTk):
             text='Executando...',
         )
 
+        parameters = copy.deepcopy(self.parameters)
+
         threading.Thread(
             target=self.execute_experiments,
+            args=(parameters,),
             daemon=True,
         ).start()
 
@@ -378,13 +382,16 @@ class ParameterForm(ctk.CTk):
             text='Confirmar parâmetros',
         )
 
-    def execute_experiments(self):
+    def _run_on_ui_thread(self, callback, *args):
+        self.after(0, lambda: callback(*args))
+
+    def execute_experiments(self, parameters):
         try:
             results = run_experiments(
-                self.parameters,
-                progress_callback=lambda progress: self.after(
-                    0,
-                    lambda p=progress: self.update_progress(p),
+                parameters,
+                progress_callback=lambda progress: self._run_on_ui_thread(
+                    self.update_progress,
+                    progress,
                 ),
             )
 
@@ -393,16 +400,10 @@ class ParameterForm(ctk.CTk):
                 flush=True,
             )
 
-            self.after(
-                0,
-                lambda: self.finish_experiments(results),
-            )
+            self._run_on_ui_thread(self.finish_experiments, results)
 
         except Exception as exc:
-            self.after(
-                0,
-                lambda error=str(exc): self.show_error(error),
-            )
+            self._run_on_ui_thread(self.show_error, str(exc))
 
 
 if __name__ == '__main__':

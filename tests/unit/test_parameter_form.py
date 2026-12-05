@@ -103,6 +103,7 @@ class TestParameterForm(unittest.TestCase):
 
         mock_thread.assert_called_once_with(
             target=self.app.execute_experiments,
+            args=(self.app.parameters,),
             daemon=True,
         )
 
@@ -251,7 +252,7 @@ class TestParameterForm(unittest.TestCase):
             'after',
             side_effect=lambda delay, callback: callback(),
         ) as mock_after:
-            self.app.execute_experiments()
+            self.app.execute_experiments(self.app.parameters)
 
         mock_run.assert_called_once()
 
@@ -280,7 +281,7 @@ class TestParameterForm(unittest.TestCase):
             'after',
             side_effect=lambda delay, callback: callback(),
         ):
-            self.app.execute_experiments()
+            self.app.execute_experiments(self.app.parameters)
 
         self.assertEqual(
             self.app.status_label.cget('text'),
