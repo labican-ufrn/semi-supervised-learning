@@ -14,6 +14,18 @@ from mlabican.gui.constants import CLASSIFIERS
 
 
 def load_datasets(base_path='./datasets'):
+    """Load and validate CSV datasets from the specified directory.
+
+    Args:
+        base_path: Path to the directory containing the datasets.
+
+    Returns:
+        A sorted list of paths to the available CSV files.
+
+    Raises:
+        FileNotFoundError: If the directory does not exist or contains
+            no CSV files.
+    """
     datasets_path = Path(base_path)
 
     if not datasets_path.exists():
@@ -28,6 +40,16 @@ def load_datasets(base_path='./datasets'):
 
 
 def prepare_ssl_data(dataset_path, labeled_percentage):
+    """Prepare features and partially labeled targets for semi-supervised learning.
+
+    Args:
+        dataset_path: Path to the CSV dataset.
+        labeled_percentage: Fraction of samples to keep labeled.
+
+    Returns:
+        A tuple containing the feature array, original target labels,
+        and partially labeled targets.
+    """
     dataset = pd.read_csv(dataset_path)
 
     x = dataset.iloc[:, :-1]
@@ -48,6 +70,14 @@ def prepare_ssl_data(dataset_path, labeled_percentage):
 
 
 def create_classifier(classifier_name):
+    """Create a classifier instance using its registered name.
+
+    Args:
+        classifier_name: Name of the classifier registered in CLASSIFIERS.
+
+    Returns:
+        An initialized classifier instance.
+    """
     classifier_class = CLASSIFIERS[classifier_name]
 
     if classifier_name in {
@@ -71,6 +101,22 @@ def evaluate_classifier(
     threshold,
     cr,
 ):
+    """Train and evaluate a FlexCon model using the specified classifier.
+
+    Args:
+        classifier_name: Name of the classifier used.
+        classifier: Initialized classifier instance.
+        x: Feature array.
+        y_true: Original target labels.
+        y_partial: Target labels with unlabeled samples marked as -1.
+        dataset_name: Name of the dataset being evaluated.
+        threshold: Confidence threshold used by FlexCon.
+        cr: Confidence reduction parameter used by FlexCon.
+
+    Returns:
+        A dictionary containing the dataset name, classifier name,
+        accuracy, macro F1-score, ROC AUC, and execution time.
+    """
     model = FlexCon(
         estimator=classifier,
         threshold=threshold,
@@ -110,6 +156,17 @@ def evaluate_classifier(
 
 
 def run_experiments(parameters: dict, progress_callback=None):
+    """Run experiments across all available datasets and selected classifiers.
+
+    Args:
+        parameters: Dictionary containing the labeled percentage, confidence
+            threshold, confidence reduction parameter, and selected classifiers.
+        progress_callback: Optional callback that receives the completion
+            percentage after each dataset is processed.
+
+    Returns:
+        A list of dictionaries containing the evaluation results.
+    """
     labeled_percentage = parameters['labeled_percentage'] / 100
     threshold = parameters['threshold']
     cr = parameters['cr']
