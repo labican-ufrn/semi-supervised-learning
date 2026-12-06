@@ -1,5 +1,25 @@
 # mlabican/gui/constants.py
 
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.naive_bayes import GaussianNB
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.neural_network import MLPClassifier
+from sklearn.tree import DecisionTreeClassifier
+
+# Classificadores disponíveis
+CLASSIFIERS = {
+    'KNN': KNeighborsClassifier,
+    'Naive Bayes': GaussianNB,
+    'Decision Tree': DecisionTreeClassifier,
+    'Random Forest': RandomForestClassifier,
+    'Logistic Regression': LogisticRegression,
+    'Neural Network': MLPClassifier,
+}
+
+CLASSIFIER_NAMES = list(CLASSIFIERS.keys())
+
+
 # Dimensões da janela
 WINDOW_WIDTH = 650
 WINDOW_HEIGHT = 650

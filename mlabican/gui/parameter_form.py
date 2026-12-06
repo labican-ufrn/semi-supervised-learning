@@ -8,6 +8,7 @@ from mlabican.gui.constants import (
     BUTTON_HEIGHT,
     BUTTON_WIDTH,
     CHECKBOX_SIZE,
+    CLASSIFIER_NAMES,
     ENTRY_HEIGHT,
     ENTRY_WIDTH,
     PAD_X_CHECKBOX,
@@ -197,15 +198,7 @@ class ParameterForm(ctk.CTk):
             pady=(5, 3),
         )
 
-        self.classifiers = [
-            'KNN',
-            'Naive Bayes',
-            'Decision Tree',
-            'Random Forest',
-            'Logistic Regression',
-            'Neural Network',
-        ]
-
+        self.classifiers = CLASSIFIER_NAMES
         self.classifiers_vars = {}
 
         self.classifier_frame = ctk.CTkFrame(

@@ -3,28 +3,14 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
     f1_score,
     roc_auc_score,
 )
-from sklearn.naive_bayes import GaussianNB
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.neural_network import MLPClassifier
-from sklearn.tree import DecisionTreeClassifier
 
 from mlabican.flexcon import FlexCon
-
-CLASSIFIERS = {
-    'KNN': KNeighborsClassifier,
-    'Naive Bayes': GaussianNB,
-    'Decision Tree': DecisionTreeClassifier,
-    'Random Forest': RandomForestClassifier,
-    'Logistic Regression': LogisticRegression,
-    'Neural Network': MLPClassifier,
-}
+from mlabican.gui.constants import CLASSIFIERS
 
 
 def load_datasets(base_path='./datasets'):
