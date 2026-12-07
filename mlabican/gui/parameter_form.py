@@ -400,18 +400,7 @@ class ParameterForm(ctk.CTk):
                     progress,
                 ),
             )
-
-            print(
-                f'Retorno recebido: {len(results)} resultados',
-                flush=True,
-            )
-
             self._run_on_ui_thread(self.finish_experiments, results)
 
         except Exception as exc:
             self._run_on_ui_thread(self.show_error, str(exc))
-
-
-if __name__ == '__main__':
-    app = ParameterForm()
-    app.mainloop()
