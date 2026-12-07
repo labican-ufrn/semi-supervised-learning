@@ -178,6 +178,7 @@ class TestCreateClassifier(unittest.TestCase):
                 classifier = experiment_runner.create_classifier(name)
 
                 self.assertIsInstance(classifier, classifier_class)
+                self.assertIsNone(getattr(classifier, 'random_state', None))
 
     def test_unknown_classifier_raises_error(self):
         with self.assertRaises(KeyError):
@@ -438,7 +439,3 @@ class TestRunExperiments(unittest.TestCase):
         results = experiment_runner.run_experiments(parameters)
 
         self.assertEqual(results, [])
-
-
-if __name__ == '__main__':
-    unittest.main()
