@@ -32,7 +32,7 @@ class ModelHealthMonitor(ABC):
 
     def __init__(self):
         self.last_report: HealthReport | None = None
-        self.history: list[float] = []
+        self._history: list[float] = []
 
     @abstractmethod
     def check_health(
@@ -93,9 +93,9 @@ class ModelHealthMonitor(ABC):
             bool: True when the current score jumps above the previous
             one by threshold.
         """
-        if not self.history:
+        if not self._history:
             return False
-        return bool((current_score - self.history[-1]) > threshold)
+        return bool((current_score - self._history[-1]) > threshold)
 
     def _is_converged(
         self,
@@ -119,6 +119,6 @@ class ModelHealthMonitor(ABC):
         Returns:
             bool: True when the last `patience` scores vary less than `tolerance`.
         """
-        if len(self.history) < patience:
+        if len(self._history) < patience:
             return False
-        return bool(np.std(self.history[-patience:]) < tolerance)
+        return bool(np.std(self._history[-patience:]) < tolerance)

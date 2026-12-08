@@ -2,17 +2,15 @@ from unittest import TestCase
 
 import numpy as np
 
-from mlabican.monitoring.base import (
-    ModelHealthMonitor,
-)
+from mlabican.monitoring.base import ModelHealthMonitor
 
 
 class DummyModelHealthMonitor(ModelHealthMonitor):
     def check_health(
         self,
-        X,
-        transduction,
-        labeled_mask,
+        transduction: np.ndarray,
+        labeled_mask: np.ndarray,
+        probabilities: np.ndarray | None = None,
     ) -> float:
         return 0.5
 
@@ -20,11 +18,11 @@ class DummyModelHealthMonitor(ModelHealthMonitor):
 class UnimplementedModelHealthMonitor(ModelHealthMonitor):
     def check_health(
         self,
-        X,
-        transduction,
-        labeled_mask,
+        transduction: np.ndarray,
+        labeled_mask: np.ndarray,
+        probabilities: np.ndarray | None = None,
     ) -> float:
-        return super().check_health(X, transduction, labeled_mask)
+        return super().check_health(transduction, labeled_mask, probabilities)
 
 
 class TestModelHealthMonitor(TestCase):
@@ -39,16 +37,16 @@ class TestModelHealthMonitor(TestCase):
         monitor = UnimplementedModelHealthMonitor()
         with self.assertRaises(NotImplementedError):
             monitor.check_health(
-                X=np.array([[1, 2], [3, 4]]),
                 transduction=np.array([0.1, 0.9]),
                 labeled_mask=np.array([True, False]),
+                probabilities=None
             )
 
     def test_should_return_true_when_is_spike_current_score_is_higher_than_thr(
         self,
     ):
         monitor = DummyModelHealthMonitor()
-        monitor.history = [0.4]
+        monitor._history = [0.4]
 
         self.assertTrue(monitor._is_spike(
             current_score=0.9,
@@ -59,7 +57,7 @@ class TestModelHealthMonitor(TestCase):
         self,
     ):
         monitor = DummyModelHealthMonitor()
-        monitor.history = [0.8]
+        monitor._history = [0.8]
 
         self.assertFalse(monitor._is_spike(
             current_score=0.9,
@@ -70,7 +68,7 @@ class TestModelHealthMonitor(TestCase):
             self,
         ):
             monitor = DummyModelHealthMonitor()
-            monitor.history = []
+            monitor._history = []
 
             self.assertFalse(monitor._is_spike(
                 current_score=0.9,
@@ -81,7 +79,7 @@ class TestModelHealthMonitor(TestCase):
         self,
     ):
         monitor = DummyModelHealthMonitor()
-        monitor.history = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+        monitor._history = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
 
         self.assertTrue(monitor._is_converged(
             patience=1,
@@ -92,7 +90,7 @@ class TestModelHealthMonitor(TestCase):
         self,
     ):
         monitor = DummyModelHealthMonitor()
-        monitor.history = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+        monitor._history = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
 
         self.assertFalse(monitor._is_converged(
             patience=9,
@@ -103,7 +101,7 @@ class TestModelHealthMonitor(TestCase):
             self,
         ):
             monitor = DummyModelHealthMonitor()
-            monitor.history = []
+            monitor._history = []
 
             self.assertFalse(monitor._is_converged(
                 patience=9,
