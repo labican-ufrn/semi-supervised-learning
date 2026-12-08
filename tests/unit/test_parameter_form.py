@@ -1,4 +1,3 @@
-
 import unittest
 from unittest.mock import patch
 
@@ -50,10 +49,9 @@ class TestParameterForm(unittest.TestCase):
         for var in self.app.classifiers_vars.values():
             self.assertFalse(var.get())
 
-    @patch('mlabican.gui.parameter_form.threading.Thread')
     @patch('mlabican.gui.parameter_form.validate_parameters')
-    def test_collect_parameters_success(self, mock_validate, mock_thread):
-        """Verify valid inputs start experiment execution in a background thread."""
+    def test_collect_parameters_success(self, mock_validate):
+        """Verify valid inputs start execution through ExperimentService."""
         expected_params = {
             'labeled_percentage': 50.0,
             'threshold': 0.7,
@@ -68,10 +66,12 @@ class TestParameterForm(unittest.TestCase):
         self.app.entry_cr.insert(0, '0.3')
         self.app.classifiers_vars['KNN'].set(True)
         self.app.classifiers_vars['Random Forest'].set(True)
-        self.app.update()
 
-        self.app.button_confirm._command()
-        self.app.update()
+        with patch.object(
+            self.app.experiment_service,
+            'start',
+        ) as mock_start:
+            self.app.collect_parameters()
 
         mock_validate.assert_called_once_with(
             '50', '0.7', '0.3', ['KNN', 'Random Forest']
@@ -101,16 +101,23 @@ class TestParameterForm(unittest.TestCase):
             'Executando...',
         )
 
-        mock_thread.assert_called_once_with(
-            target=self.app.execute_experiments,
-            args=(self.app.parameters,),
-            daemon=True,
+        mock_start.assert_called_once()
+
+        call_kwargs = mock_start.call_args.kwargs
+
+        self.assertEqual(
+            call_kwargs['parameters'],
+            expected_params,
         )
 
-        mock_thread.return_value.start.assert_called_once()
+        self.assertTrue(callable(call_kwargs['on_progress']))
+        self.assertTrue(callable(call_kwargs['on_complete']))
+        self.assertTrue(callable(call_kwargs['on_error']))
 
     @patch('mlabican.gui.parameter_form.validate_parameters')
-    def test_collect_parameters_displays_validation_errors(self, mock_validate):
+    def test_collect_parameters_displays_validation_errors(
+        self, mock_validate
+    ):
         """Verify all field error labels update when validation fails."""
         mock_validate.return_value = {
             'errors': {
@@ -121,8 +128,11 @@ class TestParameterForm(unittest.TestCase):
             }
         }
 
-        self.app.collect_parameters()
-        self.app.update()
+        with patch.object(
+            self.app.experiment_service,
+            'start',
+        ) as mock_start:
+            self.app.collect_parameters()
 
         self.assertEqual(
             self.app.percentage_error_label.cget('text'),
@@ -147,30 +157,31 @@ class TestParameterForm(unittest.TestCase):
         self.assertEqual(self.app.status_label.cget('text'), '')
         self.assertFalse(hasattr(self.app, 'parameters'))
 
-    @patch('mlabican.gui.parameter_form.threading.Thread')
+        mock_start.assert_not_called()
+
     @patch('mlabican.gui.parameter_form.validate_parameters')
-    def test_previous_errors_clear_on_resubmit(
-        self, mock_validate, mock_thread
-    ):
+    def test_previous_errors_clear_on_resubmit(self, mock_validate):
         """Verify old error messages are cleared after successful validation."""
         mock_validate.return_value = {
             'errors': {'labeled_percentage': 'Erro antigo'}
         }
 
-        self.app.collect_parameters()
-        self.app.update()
+        with patch.object(
+            self.app.experiment_service,
+            'start',
+        ) as mock_start:
+            self.app.collect_parameters()
 
-        self.assertEqual(
-            self.app.percentage_error_label.cget('text'),
-            'Erro antigo',
-        )
+            self.assertEqual(
+                self.app.percentage_error_label.cget('text'),
+                'Erro antigo',
+            )
 
-        mock_validate.return_value = {
-            'parameters': {'labeled_percentage': 20}
-        }
+            mock_validate.return_value = {
+                'parameters': {'labeled_percentage': 20}
+            }
 
-        self.app.collect_parameters()
-        self.app.update()
+            self.app.collect_parameters()
 
         self.assertEqual(
             self.app.percentage_error_label.cget('text'),
@@ -182,7 +193,7 @@ class TestParameterForm(unittest.TestCase):
             'Executando experimentos...',
         )
 
-        mock_thread.return_value.start.assert_called_once()
+        mock_start.assert_called_once()
 
     def test_update_progress(self):
         """Verify progress bar updates with the received progress value."""
@@ -228,64 +239,6 @@ class TestParameterForm(unittest.TestCase):
         self.assertEqual(
             self.app.status_label.cget('text_color'),
             ThemeColor.DANGER.value,
-        )
-
-        self.assertEqual(
-            self.app.button_confirm.cget('state'),
-            'normal',
-        )
-
-    @patch('mlabican.gui.parameter_form.run_experiments')
-    def test_execute_experiments_success(self, mock_run):
-        """Verify experiment execution schedules the completion callback."""
-        results = [{'accuracy': 0.9}]
-
-        def run_with_progress(parameters, progress_callback):
-            progress_callback(0.5)
-            return results
-
-        mock_run.side_effect = run_with_progress
-        self.app.parameters = {'labeled_percentage': 50}
-
-        with patch.object(
-            self.app,
-            'after',
-            side_effect=lambda delay, callback: callback(),
-        ) as mock_after:
-            self.app.execute_experiments(self.app.parameters)
-
-        mock_run.assert_called_once()
-
-        self.assertEqual(self.app.progress_bar.get(), 1)
-
-        self.assertIn(
-            '1 resultados gerados.',
-            self.app.status_label.cget('text'),
-        )
-
-        self.assertEqual(
-            self.app.button_confirm.cget('state'),
-            'normal',
-        )
-
-        self.assertGreaterEqual(mock_after.call_count, 2)
-
-    @patch('mlabican.gui.parameter_form.run_experiments')
-    def test_execute_experiments_error(self, mock_run):
-        """Verify execution exceptions are displayed in the interface."""
-        mock_run.side_effect = RuntimeError('Falha no experimento')
-        self.app.parameters = {'labeled_percentage': 50}
-
-        with patch.object(
-            self.app,
-            'after',
-            side_effect=lambda delay, callback: callback(),
-        ):
-            self.app.execute_experiments(self.app.parameters)
-
-        self.assertEqual(
-            self.app.status_label.cget('text'),
-            'Erro durante a execução: Falha no experimento',
         )
 
         self.assertEqual(
