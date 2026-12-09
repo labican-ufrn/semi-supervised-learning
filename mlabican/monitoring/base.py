@@ -30,9 +30,17 @@ class ModelHealthMonitor(ABC):
             health checks, ranging from 0.0 to 1.0.
     """
 
-    def __init__(self):
+    def __init__(
+        self,
+        spike_threshold: float,
+        convergence: float,
+        patience: int,
+    ):
         self.last_report: HealthReport | None = None
         self._history: list[float] = []
+        self.spike_threshold = spike_threshold
+        self.convergence = convergence
+        self.patience = patience
 
     @abstractmethod
     def check_health(

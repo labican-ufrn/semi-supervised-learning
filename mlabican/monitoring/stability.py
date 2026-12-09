@@ -17,6 +17,8 @@ class StabilityMonitor(ModelHealthMonitor):
     the normalized entropy of predicted class probabilities on unlabeled
     samples, tracking sudden uncertainty spikes and convergence over time.
 
+    other attributes described in :class:`ModelHealthMonitor`.
+
     Attributes:
         high_entropy_cutoff (float, optional): The normalized entropy
             threshold above which an unlabeled prediction is considered
@@ -39,12 +41,8 @@ class StabilityMonitor(ModelHealthMonitor):
         convergence: float = 0.005,
         patience: int = 3,
     ):
-        super().__init__()
+        super().__init__(spike_threshold, convergence, patience)
         self.high_entropy_cutoff = high_entropy_cutoff
-        # TODO: the follow parameter can be moved to superclass
-        self.spike_threshold = spike_threshold
-        self.convergence = convergence
-        self.patience = patience
 
     def check_health(
         self,
