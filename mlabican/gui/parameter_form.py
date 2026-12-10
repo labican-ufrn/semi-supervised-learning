@@ -1,9 +1,12 @@
+from tkinter import filedialog, messagebox
+
 import customtkinter as ctk
 
 from mlabican.gui import constants
 from mlabican.gui.experiment_service import ExperimentService
 from mlabican.gui.parameter_validation import validate_parameters
 from mlabican.gui.theme import ThemeColor
+from mlabican.gui.yaml_export import save_yaml_configuration
 
 
 class ParameterForm(ctk.CTk):
@@ -36,22 +39,46 @@ class ParameterForm(ctk.CTk):
             expand=True,
         )
 
+        # Cabeçalho
+        self.header_frame = ctk.CTkFrame(
+            self.frame,
+            fg_color='transparent',
+        )
+
+        self.header_frame.pack(
+            fill='x',
+            padx=constants.PAD_X_FIELD,
+            pady=constants.PAD_Y_TITLE,
+        )
+
+        self.header_frame.grid_columnconfigure(0, weight=1)
+
         # Título
         self.title_label = ctk.CTkLabel(
-            self.frame,
+            self.header_frame,
             text='Configuração do Experimento',
             font=('Arial', 22, 'bold'),
             text_color=ThemeColor.TITLE.value,
         )
-        self.title_label.pack(pady=constants.PAD_Y_TITLE)
 
-        self.subtitle_label = ctk.CTkLabel(
-            self.frame,
-            text='Defina os parâmetros do algoritmo',
-            font=('Arial', 12),
-            text_color=ThemeColor.SUBTITLE.value,
+        self.title_label.grid(row=0, column=0, sticky='w')
+
+        # Botão de exportação YAML
+        self.button_export = ctk.CTkButton(
+            self.header_frame,
+            text='Salvar YAML',
+            width=constants.EXPORT_BUTTON_WIDTH,
+            height=constants.EXPORT_BUTTON_HEIGHT,
+            font=('Arial', 11),
+            fg_color=ThemeColor.SURFACE.value,
+            hover_color=ThemeColor.BORDER.value,
+            text_color=ThemeColor.TEXT.value,
+            border_width=1,
+            border_color=ThemeColor.BORDER.value,
+            command=self.export_configuration,
         )
-        self.subtitle_label.pack(pady=constants.PAD_Y_SECTION)
+
+        self.button_export.grid(row=0, column=1, sticky='e')
 
         # Percentual de dados rotulados
         self.label_percentage = ctk.CTkLabel(
@@ -266,8 +293,12 @@ class ParameterForm(ctk.CTk):
             wraplength=constants.STATUS_WRAPLENGTH,
         )
 
-    def collect_parameters(self):
-        """Collect, validate, and prepare the parameters before starting execution."""
+    def _validate_form_parameters(self):
+        """Collect and validate the parameters entered in the form.
+
+        Returns:
+            Dictionary containing validated parameters, or None if invalid.
+        """
         labeled_percentage = self.entry_percentage.get()
         threshold = self.entry_threshold.get()
         cr = self.entry_cr.get()
@@ -283,7 +314,6 @@ class ParameterForm(ctk.CTk):
         self.threshold_error_label.configure(text='')
         self.cr_error_label.configure(text='')
         self.classifiers_error_label.configure(text='')
-        self.status_label.configure(text='')
 
         result = validate_parameters(
             labeled_percentage,
@@ -292,7 +322,6 @@ class ParameterForm(ctk.CTk):
             selected_classifiers,
         )
 
-        # Exibe os erros de validação
         if 'errors' in result:
             errors = result['errors']
 
@@ -307,9 +336,20 @@ class ParameterForm(ctk.CTk):
                 text=errors.get('classifiers', '')
             )
 
+            return None
+
+        return result['parameters']
+
+    def collect_parameters(self):
+        """Collect, validate, and prepare the parameters before starting execution."""
+        self.status_label.configure(text='')
+
+        parameters = self._validate_form_parameters()
+
+        if parameters is None:
             return
 
-        self.parameters = result['parameters']
+        self.parameters = parameters
 
         # Mostra a barra somente após a validação e o clique
         self.progress_bar.set(0)
@@ -341,6 +381,47 @@ class ParameterForm(ctk.CTk):
                 error,
             ),
         )
+
+    def export_configuration(self):
+        """Validate and export experiment parameters to a YAML file."""
+        parameters = self._validate_form_parameters()
+
+        if parameters is None:
+            return
+
+        file_path = filedialog.asksaveasfilename(
+            title='Salvar configuração YAML',
+            defaultextension='.yaml',
+            filetypes=[
+                ('Arquivos YAML', '*.yaml'),
+                ('Arquivos YML', '*.yml'),
+            ],
+            initialfile='flexcon_config.yaml',
+        )
+
+        # O usuário cancelou a janela de salvamento
+        if not file_path:
+            return
+
+        try:
+            save_yaml_configuration(parameters, file_path)
+
+            messagebox.showinfo(
+                'Exportação concluída',
+                'Configuração salva com sucesso!',
+            )
+
+        except OSError as error:
+            messagebox.showerror(
+                'Erro ao salvar configuração',
+                f'Não foi possível salvar o arquivo:\n{error}',
+            )
+
+        except Exception as error:
+            messagebox.showerror(
+                'Erro na exportação',
+                f'Ocorreu um erro ao gerar o YAML:\n{error}',
+            )
 
     def update_progress(self, progress):
         """Update the progress bar with the current execution progress.
