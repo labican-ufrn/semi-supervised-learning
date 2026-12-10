@@ -14,32 +14,20 @@ from mlabican.utils import get_logger
 
 
 class FlexCon(SelfTrainingClassifier):
-    """
-    Implementation of the FlexCon algorithm. Delegates instance
-    selection and labeling to injected strategies.
+    """Flexible Confidence (FlexCon) semi-supervised classifier.
 
-    Classe base do método Flexible Confidence com suporte a estratégias.
+    Acts as an orchestrator that delegates threshold updates, instance
+    selection, pseudo-labeling, and optional training health monitoring to
+    injected strategy objects.
 
-    Essa classe age como um orquestrador (Contexto). Ela delega o cálculo
-    do limiar, a seleção de instâncias e a rotulação para classes de
-    Estratégia injetadas no construtor, respeitando o princípio Open/Closed.
-
-    Parameters
-    ----------
-        estimator : estimator object
-            Classificador que irá ser treinado.
-        threshold_strategy : ThresholdStrategy, optional
-            Estratégia para atualização do limiar (Default: FlexConCStrategy).
-        selection_strategy : SelectionStrategy, optional
-            Estratégia para seleção de instâncias (Default: RuleBasedSelectionStrategy).
-        labeling_strategy : LabelingStrategy, optional
-            Estratégia para definir o rótulo da instância selecionada (Default: RuleBasedLabelingStrategy).
-        cr : float, optional
-            Taxa de mudança do limiar `threshold`, por default 0.05.
-        threshold : float, optional
-            Limiar inicial do método, por default 0.95.
-        verbose : bool, optional
-            Loga alguns dados importantes do método para a tela, por default False.
+    Attributes:
+        selection_strategy (SelectionStrategy): Strategy used to select
+            high-confidence unlabeled instances.
+        labeling_strategy (LabelingStrategy): Strategy used to assign
+            pseudo-labels to selected instances.
+        threshold_strategy (ThresholdStrategy): Strategy used to update the
+            confidence threshold across iterations.
+        termination_condition_ (str): Reason why the training loop ended.
     """
 
     def __init__(
@@ -86,18 +74,34 @@ class FlexCon(SelfTrainingClassifier):
         self.threshold_strategy = threshold_strategy or Classifier()
 
     def __str__(self) -> str:
+        """Return a human-readable summary of the configured FlexCon
+        instance.
+
+        Returns:
+            str: Formatted summary including estimator, strategies, `cr`,
+                and initial `threshold`.
+        """
         return (
-            f'Classificador {self.estimator}\n'
+            f'Classifier {self.estimator}\n'
             f'Threshold Strategy: {type(self.threshold_strategy).__name__}\n'
             f'Selection Strategy: {type(self.selection_strategy).__name__}\n'
             f'Labeling Strategy: {type(self.labeling_strategy).__name__}\n'
-            f'Outros Parâmetro: CR: {self.cr}\t'
-            f'Threshold Inicial: {self.threshold}'
+            f'Parameters:\n\tCR={self.cr}'
+            f'\n\tInit Threshold={self.threshold}'
         )
 
     def _log_iteration_stats(
         self, labeled: int, unlabeled: int, msg: str
     ) -> None:
+        """Log formatted statistics for the current training iteration.
+
+        Args:
+            labeled (int): Number of instances labeled in the current
+                iteration.
+            unlabeled (int): Number of remaining unlabeled instances.
+            msg (str): Additional diagnostic text to append to the log
+                block.
+        """
         table = (
             f'\n{"=" * 20}\n'
             f'ITERATION INFO\n'
@@ -237,7 +241,16 @@ class FlexCon(SelfTrainingClassifier):
         return self
 
     def calc_local_measure(self, X: np.ndarray, y_true: np.ndarray) -> float:
-        """Calcula a eficácia de classificação de um modelo nas instâncias locais."""
+        """Compute classification accuracy of the current estimator on
+        `X`.
+
+        Args:
+            X (np.ndarray): Feature matrix of evaluated instances.
+            y_true (np.ndarray): Reference target labels for `X`.
+
+        Returns:
+            float: Accuracy score between 0.0 and 1.0.
+        """
         y_pred = self.estimator_.predict(X)
         return accuracy_score(y_true, y_pred)
 
@@ -248,8 +261,16 @@ class FlexCon(SelfTrainingClassifier):
         weights: list[float] | None = None,
     ) -> None:
         """
-        Atualiza a memória de classificação que rastreia o histórico de
-        predições para cada instância.
+        Accumulate class prediction weights in `cl_memory` for labeled
+        instances.
+
+        Args:
+            instances (list[int] | np.ndarray): Global indices of newly
+                labeled instances.
+            labels (list[int] | np.ndarray): Assigned class labels for
+                each instance in `instances`.
+            weights (list[float] | None): Optional per-instance weights.
+                Defaults to 1.0 for every instance when None.
         """
         if not weights:
             weights = [1 for _ in range(len(instances))]
@@ -261,8 +282,18 @@ class FlexCon(SelfTrainingClassifier):
         self, idx: list[int], confidence: list[float], classes: list[int]
     ) -> dict[int, dict[str, float]]:
         """
-        Armazena a predição e confiança de cada instância para uso nas regras
-        das iterações subsequentes.
+        Build a lookup mapping global instance indices to confidence and
+        class.
+
+        Args:
+            idx (list[int]): Global indices of unlabeled instances.
+            confidence (list[float]): Maximum predicted probability for
+                each instance.
+            classes (list[int]): Predicted class label for each instance.
+
+        Returns:
+            dict[int, dict[str, float]]: Mapping from instance index to
+                a dictionary with `'confidence'` and `'classes'` keys.
         """
         memo = {}
         for i, conf, label in zip(idx, confidence, classes):
@@ -272,9 +303,13 @@ class FlexCon(SelfTrainingClassifier):
     def add_new_labeled(
         self, selected_full: np.ndarray, pred: np.ndarray
     ) -> None:
-        """
-        Atualiza os arrays de transdução e controle com as novas instâncias
-        rotuladas na iteração atual.
+        """Record newly assigned pseudo-labels and their iteration number.
+
+        Args:
+            selected_full (list[int] | np.ndarray): Global indices of instances
+                labeled in the current iteration.
+            pred (list[int] | np.ndarray): Assigned pseudo-labels for
+                `selected_full`.
         """
         self.transduction_[selected_full] = pred
         self.labeled_iter_[selected_full] = self.n_iter_
