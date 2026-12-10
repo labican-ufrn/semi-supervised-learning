@@ -81,7 +81,6 @@ class ModelHealthMonitor(ABC):
     def _is_spike(
         self,
         current_score: float,
-        threshold: float,
     ) -> bool:
         """Determines whether the current risk score represents a sudden
         spike.
@@ -93,9 +92,6 @@ class ModelHealthMonitor(ABC):
         Args:
             current_score (float): The newly computed risk score to
                 evaluate.
-            threshold (float): The minimum positive difference required
-                between the current score and the previous score to
-                classify as a spike.
 
         Returns:
             bool: True when the current score jumps above the previous
@@ -103,30 +99,19 @@ class ModelHealthMonitor(ABC):
         """
         if not self._history:
             return False
-        return bool((current_score - self._history[-1]) > threshold)
+        return bool((current_score - self._history[-1]) > self.spike_threshold)
 
-    def _is_converged(
-        self,
-        patience: int,
-        tolerance: float,
-    ) -> bool:
+    def _is_converged(self) -> bool:
         """Checks whether recent risk scores have stabilized within
-        tolerance.
+        convergence.
 
         Computes the standard deviation of the most recent `patience`
         entries in `self.history` to detect whether model health
         fluctuations have settled.
 
-        Args:
-            patience (int): The number of consecutive trailing history
-                entries required to evaluate convergence.
-            tolerance (float): The upper bound for the standard
-                deviation of the trailing scores to be considered
-                converged.
-
         Returns:
-            bool: True when the last `patience` scores vary less than `tolerance`.
+            bool: True when the last `patience` scores vary less than `convergence`.
         """
-        if len(self._history) < patience:
+        if len(self._history) < self.patience:
             return False
-        return bool(np.std(self._history[-patience:]) < tolerance)
+        return bool(np.std(self._history[-self.patience :]) < self.convergence)

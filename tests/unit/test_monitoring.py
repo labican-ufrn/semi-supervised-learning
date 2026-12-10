@@ -50,68 +50,63 @@ class TestModelHealthMonitor(TestCase):
             monitor.check_health(
                 transduction=np.array([0.1, 0.9]),
                 labeled_mask=np.array([True, False]),
-                probabilities=None
+                probabilities=None,
             )
 
     def test_should_return_true_when_is_spike_current_score_is_higher_than_thr(
         self,
     ):
         self.monitor._history = [0.4]
+        self.monitor.spike_threshold = 0.3
 
-        self.assertTrue(self.monitor._is_spike(
-            current_score=0.9,
-            threshold=0.3,
-        ))
+        self.assertTrue(self.monitor._is_spike(current_score=0.9))
 
     def test_should_return_false_when_is_spike_current_score_is_lower_than_thr(
         self,
     ):
         self.monitor._history = [0.8]
+        self.monitor.spike_threshold = 0.3
 
-        self.assertFalse(self.monitor._is_spike(
-            current_score=0.9,
-            threshold=0.3,
-        ))
+        self.assertFalse(self.monitor._is_spike(current_score=0.9))
 
     def test_should_return_false_when_is_spike_does_not_exists_history(
-            self,
-        ):
-            self.monitor._history = []
+        self,
+    ):
+        self.monitor._history = []
+        self.monitor.spike_threshold = 0.3
 
-            self.assertFalse(self.monitor._is_spike(
+        self.assertFalse(
+            self.monitor._is_spike(
                 current_score=0.9,
-                threshold=0.3,
-            ))
+            )
+        )
 
     def test_should_return_true_when_is_converged_history_is_higher_than_tolerance(
         self,
     ):
         self.monitor._history = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+        self.monitor.patience = 1
+        self.monitor.convergence = 1
 
-        self.assertTrue(self.monitor._is_converged(
-            patience=1,
-            tolerance=1,
-        ))
+        self.assertTrue(self.monitor._is_converged())
 
     def test_should_return_false_when_is_converged_history_is_lower_than_tolerance(
         self,
     ):
         self.monitor._history = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+        self.monitor.patience = 9
+        self.monitor.convergence = 0.1
 
-        self.assertFalse(self.monitor._is_converged(
-            patience=9,
-            tolerance=0.1,
-        ))
+        self.assertFalse(self.monitor._is_converged())
 
     def test_should_return_false_when_is_converged_does_not_has_enough_history(
-            self,
-        ):
-            self.monitor._history = []
+        self,
+    ):
+        self.monitor._history = []
+        self.monitor.patience = 9
+        self.monitor.convergence = 0.3
 
-            self.assertFalse(self.monitor._is_converged(
-                patience=9,
-                tolerance=0.3,
-            ))
+        self.assertFalse(self.monitor._is_converged())
 
 
 class TestStabilityMonitor(TestCase):
@@ -176,7 +171,7 @@ class TestStabilityMonitor(TestCase):
         }
 
         score = self.monitor.check_health(
-            transduction= np.array([0, 1]),
+            transduction=np.array([0, 1]),
             labeled_mask=np.array([True, False], dtype=bool),
             proba=None,
         )
@@ -206,11 +201,13 @@ class TestStabilityMonitor(TestCase):
         score = self.monitor.check_health(
             transduction=transduction,
             labeled_mask=mask,
-            proba=np.array([
-                [0.5, 0.5],
-                [0.5, 0.5],
-                [0.5, 0.5],
-            ]),
+            proba=np.array(
+                [
+                    [0.5, 0.5],
+                    [0.5, 0.5],
+                    [0.5, 0.5],
+                ]
+            ),
         )
         self.assertEqual(score, expected_score)
 
@@ -237,10 +234,12 @@ class TestStabilityMonitor(TestCase):
         score = self.monitor.check_health(
             transduction=transduction,
             labeled_mask=mask,
-            proba=np.array([
-                [1.0, 0.0],
-                [1.0, 0.0],
-            ])
+            proba=np.array(
+                [
+                    [1.0, 0.0],
+                    [1.0, 0.0],
+                ]
+            ),
         )
         self.assertAlmostEqual(score, expected_score)
 
@@ -263,12 +262,14 @@ class TestStabilityMonitor(TestCase):
 
         transduction = np.array([-1, -1])
         mask = transduction != -1
-        prob = np.array([
+        prob = np.array(
+            [
                 [0.5, 0.5],
                 [0.5, 0.5],
                 [0.5, 0.5],
                 [1.0, 0.0],
-            ])
+            ]
+        )
 
         score = self.monitor.check_health(
             transduction=transduction,
@@ -296,26 +297,28 @@ class TestStabilityMonitor(TestCase):
 
         transduction = np.array([-1, -1])
         mask = transduction != -1
-        prob = np.array([
-            [0.5, 0.5],
-            [0.5, 0.5],
-            [1.0, 0.0],
-            [0.5, 0.5],
-        ])
-
-        score = self.monitor.check_health(
-            transduction=transduction,
-            labeled_mask=mask,
-            proba=np.array([
+        prob = np.array(
+            [
+                [0.5, 0.5],
+                [0.5, 0.5],
                 [1.0, 0.0],
-                [1.0, 0.0],
-            ])
+                [0.5, 0.5],
+            ]
         )
 
         score = self.monitor.check_health(
             transduction=transduction,
             labeled_mask=mask,
-            proba=prob
+            proba=np.array(
+                [
+                    [1.0, 0.0],
+                    [1.0, 0.0],
+                ]
+            ),
+        )
+
+        score = self.monitor.check_health(
+            transduction=transduction, labeled_mask=mask, proba=prob
         )
 
         self.assertAlmostEqual(score, expected_score, places=5)
@@ -338,23 +341,21 @@ class TestStabilityMonitor(TestCase):
 
         transduction = np.array([-1, -1])
         mask = transduction != -1
-        prob = np.array([
-            [0.5, 0.5],
-            [0.5, 0.5],
-            [1.0, 0.0],
-            [0.5, 0.5],
-        ])
-
-        score = self.monitor.check_health(
-            transduction=transduction,
-            labeled_mask=mask,
-            proba=prob
+        prob = np.array(
+            [
+                [0.5, 0.5],
+                [0.5, 0.5],
+                [1.0, 0.0],
+                [0.5, 0.5],
+            ]
         )
 
         score = self.monitor.check_health(
-            transduction=transduction,
-            labeled_mask=mask,
-            proba=prob
+            transduction=transduction, labeled_mask=mask, proba=prob
+        )
+
+        score = self.monitor.check_health(
+            transduction=transduction, labeled_mask=mask, proba=prob
         )
 
         self.assertAlmostEqual(score, expected_score, places=5)

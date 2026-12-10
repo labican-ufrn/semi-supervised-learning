@@ -54,7 +54,7 @@ class StabilityMonitor(ModelHealthMonitor):
         n_classes = proba.shape[1] if proba is not None else None
 
         if proba is None or unlabeled_count == 0 or n_classes == 1:
-            report = HealthReport(
+            self.last_report = HealthReport(
                 score=0.0,
                 is_converged=False,
                 is_spike=False,
@@ -64,8 +64,7 @@ class StabilityMonitor(ModelHealthMonitor):
                     'unlabeled_count': unlabeled_count,
                 },
             )
-            self.last_report = report
-            return report.score
+            return self.last_report.score
 
         # Instance-level normalized entropy
         norm_entropy = entropy(proba, axis=1) / np.log(n_classes)
@@ -77,14 +76,12 @@ class StabilityMonitor(ModelHealthMonitor):
 
         delta = mean_entropy - prev_entropy
 
-        is_spike = self._is_spike(mean_entropy, self.spike_threshold)
+        is_spike = self._is_spike(mean_entropy)
         self._history.append(mean_entropy)
 
-        is_converged = self._is_converged(self.patience, self.convergence)
-
-        report = HealthReport(
+        self.last_report = HealthReport(
             score=mean_entropy,
-            is_converged=is_converged,
+            is_converged=self._is_converged(),
             is_spike=is_spike,
             decision_change_rate=None,
             details={
@@ -93,6 +90,5 @@ class StabilityMonitor(ModelHealthMonitor):
                 'delta': float(delta),
             },
         )
-        self.last_report = report
 
-        return report.score
+        return self.last_report.score
