@@ -22,8 +22,7 @@ class ParameterForm(ctk.CTk):
 
         self.title('FlexCon - Configuração de Experimento')
         self.geometry(f'{constants.WINDOW_WIDTH}x{constants.WINDOW_HEIGHT}')
-        self.minsize(constants.WINDOW_WIDTH, constants.WINDOW_HEIGHT)
-        self.resizable(True, True)
+        self.resizable(False, False)
         self.configure(fg_color=ThemeColor.BACKGROUND.value)
 
         # Painel principal
