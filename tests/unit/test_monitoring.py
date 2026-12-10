@@ -3,6 +3,7 @@ from unittest import TestCase
 import numpy as np
 
 from mlabican.monitoring.base import ModelHealthMonitor
+from mlabican.monitoring.prediction import PredictionDriftMonitor
 from mlabican.monitoring.stability import StabilityMonitor
 
 
@@ -364,3 +365,226 @@ class TestStabilityMonitor(TestCase):
         self.assertTrue(self.monitor.last_report.is_converged)
         self.assertFalse(self.monitor.last_report.is_spike)
         self.assertListEqual(self.monitor._history, expected_history)
+
+
+class TestPredictionDriftMonitor(TestCase):
+    def setUp(self):
+        self.monitor = PredictionDriftMonitor()
+        self.dummy_proba = np.array([])
+
+    def test_invalid_score_mode_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            PredictionDriftMonitor(score_mode='invalid_mode')
+
+    def test_score_mode_setter_validates_runtime_changes(self):
+        monitor = PredictionDriftMonitor(score_mode='aggregate')
+        with self.assertRaises(ValueError):
+            monitor.score_mode = 'entropy'
+
+    def test_first_call_initializes_baseline_and_returns_zero(self):
+        expected_score: float = 0.0
+        expected_decision_change_rate: float = 0.0
+        expected_hist: list[float] = []
+
+        transduction = np.array([0, 1, 0, 1])
+        labeled_mask = np.array([True, True, False, False])
+
+        score = self.monitor.check_health(
+            transduction=transduction,
+            labeled_mask=labeled_mask,
+            probabilities=self.dummy_proba,
+        )
+
+        self.assertEqual(score, expected_score)
+        self.assertFalse(self.monitor.last_report.is_converged)
+        self.assertFalse(self.monitor.last_report.is_spike)
+        self.assertEqual(
+            self.monitor.last_report.decision_change_rate,
+            expected_decision_change_rate,
+        )
+        self.assertListEqual(self.monitor._history, expected_hist)
+
+    # --- 3. Core Flip Rate & Score Mode Logic ---
+
+    def test_no_flips_between_iterations_returns_zero(self):
+        expected_score: float = 0.0
+        expected_decision_change_rate: float = 0.0
+        expected_hist: list[float] = [expected_score]
+
+        expected_details: dict[str, int | float] = {
+            'labeled_flips': 0,
+            'labeled_flip_rate': 0.0,
+            'unlabeled_flips': 0,
+            'unlabeled_flip_rate': 0.0,
+        }
+
+        t = np.array([0, 1, 0, 1])
+        mask = np.array([True, True, False, False])
+
+        _ = self.monitor.check_health(t, mask, self.dummy_proba)
+        score = self.monitor.check_health(
+            t.copy(),
+            mask.copy(),
+            self.dummy_proba,
+        )
+
+        self.assertEqual(score, expected_score)
+        self.assertDictEqual(
+            self.monitor.last_report.details, expected_details
+        )
+        self.assertFalse(self.monitor.last_report.is_converged)
+        self.assertFalse(self.monitor.last_report.is_spike)
+        self.assertEqual(
+            self.monitor.last_report.decision_change_rate,
+            expected_decision_change_rate,
+        )
+        self.assertListEqual(self.monitor._history, expected_hist)
+
+    def test_all_samples_flip_returns_one(self):
+        expected_score: float = 1.0
+        expected_decision_change_rate: float = 1.0
+        expected_hist: list[float] = [expected_score]
+
+        expected_details: dict[str, int | float] = {
+            'labeled_flips': 2,
+            'labeled_flip_rate': 1.0,
+            'unlabeled_flips': 2,
+            'unlabeled_flip_rate': 1.0,
+        }
+
+        mask = np.array([True, True, False, False])
+
+        self.monitor.check_health(
+            np.array([0, 0, 0, 0]),
+            mask,
+            self.dummy_proba,
+        )
+        score = self.monitor.check_health(
+            np.array([1, 1, 1, 1]),
+            mask,
+            self.dummy_proba,
+        )
+
+        self.assertEqual(score, expected_score)
+        self.assertDictEqual(
+            self.monitor.last_report.details, expected_details
+        )
+        self.assertFalse(self.monitor.last_report.is_converged)
+        self.assertFalse(self.monitor.last_report.is_spike)
+        self.assertEqual(
+            self.monitor.last_report.decision_change_rate,
+            expected_decision_change_rate,
+        )
+        self.assertListEqual(self.monitor._history, expected_hist)
+
+    def test_score_modes_isolate_labeled_vs_unlabeled_flips(self):
+        # Setup: 2 labeled (1 flips -> 0.5), 2 unlabeled (0 flip -> 0.0), aggregate = 1/4 = 0.25
+        mask = np.array([True, True, False, False])
+        t1 = np.array([0, 0, 1, 1])
+        t2 = np.array([1, 0, 1, 1])
+
+        expected = {
+            'labeled_flip_rate': 0.5,
+            'unlabeled_flip_rate': 0.0,
+            'aggregate': 0.25,
+        }
+
+        for mode, expected_score in expected.items():
+            with self.subTest(score_mode=mode):
+                monitor = PredictionDriftMonitor(score_mode=mode)
+                monitor.check_health(t1, mask, self.dummy_proba)
+                score = monitor.check_health(t2, mask, self.dummy_proba)
+
+                self.assertEqual(score, expected_score)
+                self.assertEqual(
+                    monitor.last_report.decision_change_rate, 0.25
+                )
+
+    def test_newly_pseudo_labeled_samples_excluded_from_common_unlabeled(self):
+        expected_score = 0.5
+
+        expected_details: dict[str, int | float] = {
+            'labeled_flips': 0,
+            'labeled_flip_rate': 0.0,
+            'unlabeled_flips': 1,
+            'unlabeled_flip_rate': 1.0,
+        }
+
+        t1 = np.array([0, 0, 0, 0])
+        m1 = np.array([True, False, False, False])
+
+        t2 = np.array([0, 0, 1, 1])
+        m2 = np.array([True, True, True, False])
+
+        self.monitor.check_health(t1, m1, self.dummy_proba)
+        score = self.monitor.check_health(t2, m2, self.dummy_proba)
+
+        # Compared: idx 0 (labeled, no flip) + idx 3 (unlabeled, flipped) -> 1 / 2 = 0.5
+        self.assertEqual(score, expected_score)
+        self.assertDictEqual(
+            self.monitor.last_report.details, expected_details
+        )
+
+    def test_zero_denominator_when_all_samples_become_labeled(self):
+        unlabeled_monitor = PredictionDriftMonitor(
+            score_mode='unlabeled_flip_rate'
+        )
+        t = np.array([0, 1, 0, 1])
+        m_all_true = np.array([True, True, True, True])
+
+        unlabeled_monitor.check_health(t, m_all_true, self.dummy_proba)
+        score = unlabeled_monitor.check_health(t, m_all_true, self.dummy_proba)
+
+        self.assertEqual(score, 0.0)
+
+    def test_zero_denominator_when_all_samples_become_unlabeled(self):
+        labeled_monitor = PredictionDriftMonitor(
+            score_mode='labeled_flip_rate'
+        )
+        t = np.array([0, 1, 0, 1])
+        m_all_true = np.array([False, False, False, False])
+
+        labeled_monitor.check_health(t, m_all_true, self.dummy_proba)
+        score = labeled_monitor.check_health(t, m_all_true, self.dummy_proba)
+
+        self.assertEqual(score, 0.0)
+
+    # # --- 5. Temporal State: Spikes, Convergence & Defensive Copying ---
+
+    def test_spike_detection_triggers_when_delta_exceeds_threshold(self):
+        monitor = PredictionDriftMonitor(spike_threshold=0.20)
+        mask = np.array([False, False, False, False])
+
+        monitor.check_health(np.array([0, 0, 0, 0]), mask, None)
+        s1 = monitor.check_health(np.array([1, 0, 0, 0]), mask, None)  # 0.25
+
+        self.assertEqual(s1, 0.25)
+        self.assertFalse(monitor.last_report.is_spike)
+
+        s2 = monitor.check_health(np.array([0, 1, 1, 1]), mask, None)  # 1.00
+
+        self.assertEqual(s2, 1.0)
+        self.assertTrue(monitor.last_report.is_spike)
+
+    def test_convergence_triggers_after_patience_stable_steps(self):
+        monitor = PredictionDriftMonitor(convergence=0.01, patience=3)
+        mask = np.array([False, False, False, False])
+
+        score = monitor.check_health(np.array([0, 0, 0, 0]), mask, None)
+        self.assertEqual(score, 0.0)
+
+        score = monitor.check_health(np.array([1, 0, 0, 0]), mask, None)
+        self.assertEqual(score, 0.25)
+        self.assertFalse(monitor.last_report.is_converged)
+
+        score = monitor.check_health(np.array([1, 1, 0, 0]), mask, None)
+        self.assertEqual(score, 0.25)
+        self.assertFalse(monitor.last_report.is_converged)
+
+        score = monitor.check_health(np.array([1, 1, 1, 0]), mask, None)
+        self.assertEqual(score, 0.25)
+        self.assertTrue(monitor.last_report.is_converged)
+
+        score = monitor.check_health(np.array([1, 1, 1, 1]), mask, None)
+        self.assertEqual(score, 0.25)
+        self.assertTrue(monitor.last_report.is_converged)
