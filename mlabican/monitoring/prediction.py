@@ -67,6 +67,8 @@ class PredictionDriftMonitor(ModelHealthMonitor):
             details={
                 'labeled_flip_rate': 0.0,
                 'unlabeled_flip_rate': 0.0,
+                'labeled_flips': 0,
+                'unlabeled_flips': 0,
             },
         )
 

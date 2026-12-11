@@ -149,7 +149,7 @@ class TestStabilityMonitor(TestCase):
                 score = self.monitor.check_health(
                     transduction=case['transduction'],
                     labeled_mask=case['labeled_mask'],
-                    proba=case['proba'],
+                    probabilities=case['proba'],
                 )
 
                 self.assertEqual(score, except_score)
@@ -174,7 +174,7 @@ class TestStabilityMonitor(TestCase):
         score = self.monitor.check_health(
             transduction=np.array([0, 1]),
             labeled_mask=np.array([True, False], dtype=bool),
-            proba=None,
+            probabilities=None,
         )
 
         self.assertEqual(score, except_score)
@@ -202,7 +202,7 @@ class TestStabilityMonitor(TestCase):
         score = self.monitor.check_health(
             transduction=transduction,
             labeled_mask=mask,
-            proba=np.array(
+            probabilities=np.array(
                 [
                     [0.5, 0.5],
                     [0.5, 0.5],
@@ -235,7 +235,7 @@ class TestStabilityMonitor(TestCase):
         score = self.monitor.check_health(
             transduction=transduction,
             labeled_mask=mask,
-            proba=np.array(
+            probabilities=np.array(
                 [
                     [1.0, 0.0],
                     [1.0, 0.0],
@@ -275,7 +275,7 @@ class TestStabilityMonitor(TestCase):
         score = self.monitor.check_health(
             transduction=transduction,
             labeled_mask=mask,
-            proba=prob,
+            probabilities=prob,
         )
 
         self.assertAlmostEqual(score, expected_score, places=5)
@@ -310,7 +310,7 @@ class TestStabilityMonitor(TestCase):
         score = self.monitor.check_health(
             transduction=transduction,
             labeled_mask=mask,
-            proba=np.array(
+            probabilities=np.array(
                 [
                     [1.0, 0.0],
                     [1.0, 0.0],
@@ -319,7 +319,7 @@ class TestStabilityMonitor(TestCase):
         )
 
         score = self.monitor.check_health(
-            transduction=transduction, labeled_mask=mask, proba=prob
+            transduction=transduction, labeled_mask=mask, probabilities=prob
         )
 
         self.assertAlmostEqual(score, expected_score, places=5)
@@ -352,11 +352,11 @@ class TestStabilityMonitor(TestCase):
         )
 
         score = self.monitor.check_health(
-            transduction=transduction, labeled_mask=mask, proba=prob
+            transduction=transduction, labeled_mask=mask, probabilities=prob
         )
 
         score = self.monitor.check_health(
-            transduction=transduction, labeled_mask=mask, proba=prob
+            transduction=transduction, labeled_mask=mask, probabilities=prob
         )
 
         self.assertAlmostEqual(score, expected_score, places=5)

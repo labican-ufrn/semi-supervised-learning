@@ -48,12 +48,12 @@ class StabilityMonitor(ModelHealthMonitor):
         self,
         transduction: np.ndarray,
         labeled_mask: np.ndarray,
-        proba: np.ndarray,
+        probabilities: np.ndarray,
     ) -> HealthReport:
         unlabeled_count = int(np.sum(~labeled_mask))
-        n_classes = proba.shape[1] if proba is not None else None
+        n_classes = None if probabilities is None else probabilities.shape[1]
 
-        if proba is None or unlabeled_count == 0 or n_classes == 1:
+        if probabilities is None or unlabeled_count == 0 or n_classes == 1:
             self.last_report = HealthReport(
                 score=0.0,
                 is_converged=False,
@@ -67,7 +67,7 @@ class StabilityMonitor(ModelHealthMonitor):
             return self.last_report.score
 
         # Instance-level normalized entropy
-        norm_entropy = entropy(proba, axis=1) / np.log(n_classes)
+        norm_entropy = entropy(probabilities, axis=1) / np.log(n_classes)
         mean_entropy = float(np.mean(norm_entropy))
 
         # Whole-set aggregations
