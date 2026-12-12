@@ -37,6 +37,7 @@ def select_labels(labels: np.ndarray, label_percentage: float) -> np.ndarray:
         np.ndarray: the array of labels already mapped to the labeled
         and unlabeled instances.
     """
+    labels = labels.copy()
     class_dist = np.bincount(labels)
     min_acceptable = np.trunc(class_dist * label_percentage)
     selected = []

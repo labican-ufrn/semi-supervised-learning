@@ -6,6 +6,10 @@ from sklearn.semi_supervised import SelfTrainingClassifier
 
 from mlabican.label.base import LabelingStrategy
 from mlabican.label.rules import RuleBasedLabelStrategy
+from mlabican.monitoring.base import (
+    HealthReport,
+    ModelHealthMonitor,
+)
 from mlabican.selection.base import SelectionStrategy
 from mlabican.selection.rules import Rules
 from mlabican.threshold.base import ThresholdStrategy
@@ -14,32 +18,25 @@ from mlabican.utils import get_logger
 
 
 class FlexCon(SelfTrainingClassifier):
-    """
-    Implementation of the FlexCon algorithm. Delegates instance
-    selection and labeling to injected strategies.
+    """Flexible Confidence (FlexCon) semi-supervised classifier.
 
-    Classe base do método Flexible Confidence com suporte a estratégias.
+    Acts as an orchestrator that delegates threshold updates, instance
+    selection, pseudo-labeling, and optional training health monitoring to
+    injected strategy objects.
 
-    Essa classe age como um orquestrador (Contexto). Ela delega o cálculo
-    do limiar, a seleção de instâncias e a rotulação para classes de
-    Estratégia injetadas no construtor, respeitando o princípio Open/Closed.
-
-    Parameters
-    ----------
-        estimator : estimator object
-            Classificador que irá ser treinado.
-        threshold_strategy : ThresholdStrategy, optional
-            Estratégia para atualização do limiar (Default: FlexConCStrategy).
-        selection_strategy : SelectionStrategy, optional
-            Estratégia para seleção de instâncias (Default: RuleBasedSelectionStrategy).
-        labeling_strategy : LabelingStrategy, optional
-            Estratégia para definir o rótulo da instância selecionada (Default: RuleBasedLabelingStrategy).
-        cr : float, optional
-            Taxa de mudança do limiar `threshold`, por default 0.05.
-        threshold : float, optional
-            Limiar inicial do método, por default 0.95.
-        verbose : bool, optional
-            Loga alguns dados importantes do método para a tela, por default False.
+    Attributes:
+        selection_strategy (SelectionStrategy): Strategy used to select
+            high-confidence unlabeled instances.
+        labeling_strategy (LabelingStrategy): Strategy used to assign
+            pseudo-labels to selected instances.
+        threshold_strategy (ThresholdStrategy): Strategy used to update the
+            confidence threshold across iterations.
+        health_monitor_strategy (ModelHealthMonitor | None): Optional monitor
+            used to detect instability spikes or metric convergence and stop
+            training early.
+        health_history_ (list[HealthReport]): Chronological reports recorded
+            by `health_monitor_strategy` during `fit`.
+        termination_condition_ (str): Reason why the training loop ended.
     """
 
     def __init__(
@@ -48,6 +45,7 @@ class FlexCon(SelfTrainingClassifier):
         threshold_strategy: ThresholdStrategy | None = None,
         selection_strategy: SelectionStrategy | None = None,
         labeling_strategy: LabelingStrategy | None = None,
+        monitor_strategy: ModelHealthMonitor | None = None,
         cr: float = 0.05,
         threshold: float = 0.95,
         max_iter: int = 100,
@@ -68,7 +66,6 @@ class FlexCon(SelfTrainingClassifier):
         self.old_selected: list = []
         # self.transduction_: list = []
         self.classes_: list = []
-        self.termination_condition_: str = ''
         self.pred_1_it: dict = {}
         self.pred_x_it: dict = {}
         self.estimator_ = clone(self.estimator)
@@ -79,30 +76,70 @@ class FlexCon(SelfTrainingClassifier):
         self.transduction_: npt.NDArray[np.int64]
         self.labeled_iter_: npt.NDArray[np.int64]
         self.threshold: float
+        self.__init_threshold: float = threshold
+        self.termination_condition_: str
+        self.health_history_: list[HealthReport]
 
         # Dependency Injection for Strategies
         self.selection_strategy = selection_strategy or Rules()
         self.labeling_strategy = labeling_strategy or RuleBasedLabelStrategy()
         self.threshold_strategy = threshold_strategy or Classifier()
+        self.health_monitor_strategy = monitor_strategy
+
+    @property
+    def init_threshold(self) -> float:
+        return self.__init_threshold
 
     def __str__(self) -> str:
+        """Return a human-readable summary of the configured FlexCon
+        instance.
+
+        Returns:
+            str: Formatted summary including estimator, strategies, `cr`,
+                and initial `threshold`.
+        """
         return (
-            f'Classificador {self.estimator}\n'
+            f'Classifier {self.estimator}\n'
             f'Threshold Strategy: {type(self.threshold_strategy).__name__}\n'
             f'Selection Strategy: {type(self.selection_strategy).__name__}\n'
             f'Labeling Strategy: {type(self.labeling_strategy).__name__}\n'
-            f'Outros Parâmetro: CR: {self.cr}\t'
-            f'Threshold Inicial: {self.threshold}'
+            'Health Monitor Strategy: '
+            f'{type(self.health_monitor_strategy).__name__}\n'
+            f'Parameters:\n\tCR={self.cr}'
+            f'\n\tInit Threshold={self.__init_threshold}'
+            f'\n\tCurrent Threshold={round(self.threshold, 2)}'
         )
 
     def _log_iteration_stats(
         self, labeled: int, unlabeled: int, msg: str
     ) -> None:
+        """Log formatted statistics for the current training iteration.
+
+        Args:
+            labeled (int): Number of instances labeled in the current
+                iteration.
+            unlabeled (int): Number of remaining unlabeled instances.
+            msg (str): Additional diagnostic text to append to the log
+                block.
+        """
+        monitor: str = ''
+        if self.health_monitor_strategy:
+            monitor = (
+                f'{"-" * 20}\n'
+                f'Health\n'
+                f'Scores = {self.health_history_[-1].score:>10}\n'
+                f'Spikes = {self.health_history_[-1].is_spike:>10}\n'
+                f'Conver = {self.health_history_[-1].is_converged:>10}\n'
+                f'DETAIL = {self.health_history_[-1].details}\n'
+                f'{"-" * 20}\n'
+            )
+
         table = (
             f'\n{"=" * 20}\n'
             f'ITERATION INFO\n'
             f'{"-" * 20}\n'
             f'{self.n_iter_}ª iteration\n'
+            f'{monitor}'
             f'Labeled instances {labeled:>7}\n'
             f'Remain Unlabeled {unlabeled:>8}\n'
             f'Current thr{self.threshold:>15}\n'
@@ -111,6 +148,58 @@ class FlexCon(SelfTrainingClassifier):
         )
         self.logger.info(table)
 
+    def _should_stop_from_health(
+        self,
+        probabilities: np.ndarray,
+        has_label: np.ndarray,
+    ) -> bool:
+        """
+        Run the health monitor and determine whether training should
+        stop.
+
+        Args:
+            probabilities (np.ndarray): Predicted class probabilities
+                for the unlabeled instances evaluated in the current
+                iteration.
+            has_label (np.ndarray): Boolean mask where True indicates
+                labeled or pseudo-labeled instances.
+
+        Returns:
+            bool: True if a spike or convergence was detected, False
+                otherwise.
+        """
+        if self.health_monitor_strategy is None:
+            return False
+
+        score = self.health_monitor_strategy.check_health(
+            transduction=self.transduction_,
+            labeled_mask=has_label,
+            probabilities=probabilities,
+        )
+        report = self.health_monitor_strategy.last_report
+
+        self.health_history_.append(report)
+
+        if report.is_spike:
+            self.termination_condition_ = (
+                f'Health monitor spike detected (score={score:.4f})'
+            )
+            self.logger.warning(
+                f'Stopping at iteration {self.n_iter_}: {self.termination_condition_}'
+            )
+            return True
+
+        if report.is_converged:
+            self.termination_condition_ = (
+                f'Health monitor converged (score={score:.4f})'
+            )
+            self.logger.info(
+                f'Stopping at iteration {self.n_iter_}: {self.termination_condition_}'
+            )
+            return True
+
+        return False
+
     def fit(self, X: np.ndarray, y: np.ndarray) -> None:
         """
         The main training loop using the new strategy-based architecture.
@@ -118,6 +207,8 @@ class FlexCon(SelfTrainingClassifier):
         self.logger.info('Start Training!')
         # 1. Initialization
         self.n_iter_ = 0
+        self.termination_condition_: str = ''
+        self.health_history_ = []
         has_label = y != -1
 
         self.transduction_ = np.copy(y)
@@ -143,13 +234,15 @@ class FlexCon(SelfTrainingClassifier):
             # We map local unlabeled indices back to global X indices
             unlabeled_indices = np.where(unlabeled)[0]
 
+            if self._should_stop_from_health(prob, has_label):
+                break
+
             if self.n_iter_ == 1:
                 threshold_kwargs = {
                     'init_measure': self.calc_local_measure(
                         X[self.labeled_iter_ == 0], y[self.labeled_iter_ == 0]
                     )
                 }
-                print(f'init_label: {threshold_kwargs["init_measure"]}')
                 self.pred_1_it = self.storage_predict(
                     unlabeled_indices.tolist(),
                     np.max(prob, axis=1).tolist(),
@@ -220,25 +313,29 @@ class FlexCon(SelfTrainingClassifier):
                     f'Coverage {threshold_kwargs["coverage"]}'
                     f'\nReduce thr {reduce_times} times',
                 )
-                # print(
-                #     f'''ITERATION INFO {self.n_iter_}
-                #     Labeled: {}
-                #     Unlabeled: {}
-                #     THR: {self.threshold}
-                #     '''
-                # )
 
         self.estimator_.fit(X[has_label], self.transduction_[has_label])
-        self.termination_condition_ = (
-            'Max iterations'
-            if self.n_iter_ == self.max_iter
-            else 'Label all instances'
-        )
+
+        if self.n_iter_ == self.max_iter:
+            self.termination_condition_ = 'Max iterations'
+        elif all(has_label):
+            self.termination_condition_ = 'Label all instances'
+
+        self.classes_ = np.unique(y[y != -1])
 
         return self
 
     def calc_local_measure(self, X: np.ndarray, y_true: np.ndarray) -> float:
-        """Calcula a eficácia de classificação de um modelo nas instâncias locais."""
+        """Compute classification accuracy of the current estimator on
+        `X`.
+
+        Args:
+            X (np.ndarray): Feature matrix of evaluated instances.
+            y_true (np.ndarray): Reference target labels for `X`.
+
+        Returns:
+            float: Accuracy score between 0.0 and 1.0.
+        """
         y_pred = self.estimator_.predict(X)
         return accuracy_score(y_true, y_pred)
 
@@ -249,8 +346,16 @@ class FlexCon(SelfTrainingClassifier):
         weights: list[float] | None = None,
     ) -> None:
         """
-        Atualiza a memória de classificação que rastreia o histórico de
-        predições para cada instância.
+        Accumulate class prediction weights in `cl_memory` for labeled
+        instances.
+
+        Args:
+            instances (list[int] | np.ndarray): Global indices of newly
+                labeled instances.
+            labels (list[int] | np.ndarray): Assigned class labels for
+                each instance in `instances`.
+            weights (list[float] | None): Optional per-instance weights.
+                Defaults to 1.0 for every instance when None.
         """
         if not weights:
             weights = [1 for _ in range(len(instances))]
@@ -262,8 +367,18 @@ class FlexCon(SelfTrainingClassifier):
         self, idx: list[int], confidence: list[float], classes: list[int]
     ) -> dict[int, dict[str, float]]:
         """
-        Armazena a predição e confiança de cada instância para uso nas regras
-        das iterações subsequentes.
+        Build a lookup mapping global instance indices to confidence and
+        class.
+
+        Args:
+            idx (list[int]): Global indices of unlabeled instances.
+            confidence (list[float]): Maximum predicted probability for
+                each instance.
+            classes (list[int]): Predicted class label for each instance.
+
+        Returns:
+            dict[int, dict[str, float]]: Mapping from instance index to
+                a dictionary with `'confidence'` and `'classes'` keys.
         """
         memo = {}
         for i, conf, label in zip(idx, confidence, classes):
@@ -273,9 +388,13 @@ class FlexCon(SelfTrainingClassifier):
     def add_new_labeled(
         self, selected_full: np.ndarray, pred: np.ndarray
     ) -> None:
-        """
-        Atualiza os arrays de transdução e controle com as novas instâncias
-        rotuladas na iteração atual.
+        """Record newly assigned pseudo-labels and their iteration number.
+
+        Args:
+            selected_full (list[int] | np.ndarray): Global indices of instances
+                labeled in the current iteration.
+            pred (list[int] | np.ndarray): Assigned pseudo-labels for
+                `selected_full`.
         """
         self.transduction_[selected_full] = pred
         self.labeled_iter_[selected_full] = self.n_iter_

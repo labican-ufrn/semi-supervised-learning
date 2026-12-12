@@ -1,0 +1,94 @@
+import numpy as np
+from scipy.stats import entropy
+
+from mlabican.monitoring.base import (
+    HealthReport,
+    ModelHealthMonitor,
+)
+
+
+class StabilityMonitor(ModelHealthMonitor):
+    """
+    Monitors unlabeled prediction uncertainty via normalized Shannon
+    entropy.
+
+    Configure entropy cutoffs, spike sensitivity, and convergence window.
+    Evaluates model stability during semi-supervised training by measuring
+    the normalized entropy of predicted class probabilities on unlabeled
+    samples, tracking sudden uncertainty spikes and convergence over time.
+
+    other attributes described in :class:`ModelHealthMonitor`.
+
+    Attributes:
+        high_entropy_cutoff (float, optional): The normalized entropy
+            threshold above which an unlabeled prediction is considered
+            highly uncertain. Defaults to 0.85.
+        spike_threshold (float, optional): The minimum positive increase
+            in risk score between consecutive checks required to flag an
+            instability spike. Defaults to 0.05.
+        convergence (float, optional): The maximum standard deviation
+            allowed across trailing scores to consider the training
+            state converged. Defaults to 0.005.
+        patience (int, optional): The number of consecutive trailing
+            health checks used to evaluate convergence stability.
+            Defaults to 3.
+    """
+
+    def __init__(
+        self,
+        high_entropy_cutoff: float = 0.85,
+        spike_threshold: float = 0.05,
+        convergence: float = 0.005,
+        patience: int = 3,
+    ):
+        super().__init__(spike_threshold, convergence, patience)
+        self.high_entropy_cutoff = high_entropy_cutoff
+
+    def check_health(
+        self,
+        transduction: np.ndarray,
+        labeled_mask: np.ndarray,
+        probabilities: np.ndarray,
+    ) -> HealthReport:
+        unlabeled_count = int(np.sum(~labeled_mask))
+        n_classes = None if probabilities is None else probabilities.shape[1]
+
+        if probabilities is None or unlabeled_count == 0 or n_classes == 1:
+            self.last_report = HealthReport(
+                score=0.0,
+                is_converged=False,
+                is_spike=False,
+                decision_change_rate=None,
+                details={
+                    'hard_ratio': 0.0,
+                    'unlabeled_count': unlabeled_count,
+                },
+            )
+            return self.last_report.score
+
+        # Instance-level normalized entropy
+        norm_entropy = entropy(probabilities, axis=1) / np.log(n_classes)
+        mean_entropy = float(np.mean(norm_entropy))
+
+        # Whole-set aggregations
+        hard_ratio = float(np.mean(norm_entropy > self.high_entropy_cutoff))
+        prev_entropy = self._history[-1] if self._history else 0.0
+
+        delta = mean_entropy - prev_entropy
+
+        is_spike = self._is_spike(mean_entropy)
+        self._history.append(mean_entropy)
+
+        self.last_report = HealthReport(
+            score=mean_entropy,
+            is_converged=self._is_converged(),
+            is_spike=is_spike,
+            decision_change_rate=None,
+            details={
+                'unlabeled_count': unlabeled_count,
+                'hard_ratio': hard_ratio,
+                'delta': float(delta),
+            },
+        )
+
+        return self.last_report.score
