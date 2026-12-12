@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 
 from mlabican.flexcon import FlexCon
+from mlabican.monitoring.base import HealthReport, ModelHealthMonitor
 
 
 def array_side_effect(items):
@@ -11,23 +12,58 @@ def array_side_effect(items):
     return lambda *args, **kwargs: next(it)
 
 
-class ClassifierMock(MagicMock):
-    def predict(self, X):
-        return np.array([1, 1, 1, 1, 0, 0, 0, 0, 0, 0])
+class FakeSpikeMonitor(ModelHealthMonitor):
+    def __init__(self, spike_on_iter: int = 1) -> None:
+        super().__init__(spike_threshold=0.05, convergence=0.005, patience=3)
+        self.spike_on_iter = spike_on_iter
+        self.calls: int = 0
 
-    # def predict_proba(self, X):
-    #     return np.array([
-    #         [0.3, 0.7],
-    #         [0.2, 0.8],
-    #         [0.1, 0.9],
-    #         [0.4, 0.6],
-    #         [0.5, 0.5],
-    #         [0.6, 0.4],
-    #         [0.7, 0.3],
-    #         [0.8, 0.2],
-    #         [0.9, 0.1],
-    #         [0.99, 0.01],
-    #     ])
+    def check_health(
+        self,
+        transduction: np.ndarray,
+        labeled_mask: np.ndarray,
+        probabilities: np.ndarray | None = None,
+    ) -> float:
+        self.calls += 1
+        is_spike = self.calls == self.spike_on_iter
+        score = 0.9 if is_spike else 0.1
+        self._history.append(score)
+        self.last_report = HealthReport(
+            score=score,
+            is_converged=False,
+            is_spike=is_spike,
+            decision_change_rate=0.0,
+        )
+        return score
+
+
+class FakeConvergedMonitor(ModelHealthMonitor):
+    def __init__(self, converge_on_iter: int = 2) -> None:
+        super().__init__(spike_threshold=0.5, convergence=0.01, patience=2)
+        self.converge_on_iter = converge_on_iter
+        self.calls: int = 0
+
+    def check_health(
+        self,
+        transduction: np.ndarray,
+        labeled_mask: np.ndarray,
+        probabilities: np.ndarray | None = None,
+    ) -> float:
+        self.calls += 1
+        is_converged = self.calls >= self.converge_on_iter
+        score = 0.2
+        self._history.append(score)
+        self.last_report = HealthReport(
+            score=score,
+            is_converged=is_converged,
+            is_spike=False,
+            decision_change_rate=0.0,
+        )
+        return score
+
+
+class ClassifierMock(MagicMock):
+    ...
 
 
 class GenerateMemory():
@@ -84,15 +120,35 @@ class TestFlexCon(TestCase):
     @patch("mlabican.flexcon.clone")
     @patch("mlabican.flexcon.SelfTrainingClassifier")
     def setUp(self, super_class, model_clone):
-        super_class.return_value = ClassifierMock()
-        model_clone.return_value = ClassifierMock()
+        estimator = ClassifierMock()
+
+        estimator.predict_proba.return_value = np.array([
+                    [0.3, 0.7],
+                    [0.2, 0.8],
+                    [0.1, 0.9],
+                    [0.4, 0.6],
+                    [0.5, 0.5],
+                    [0.6, 0.4],
+                    [0.7, 0.3],
+                    [0.8, 0.2],
+                    [0.9, 0.1],
+                    [0.99, 0.01],
+                ])
+
+        estimator.predict.return_value = np.array(
+            [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+        )
+
+        super_class.return_value = estimator
+        model_clone.return_value = estimator
+
 
         selection_strategy = MagicMock()
         labeling_strategy = MagicMock()
         threshold_strategy = MagicMock()
 
         self.flexcon = FlexCon(
-            estimator=ClassifierMock(),
+            estimator=estimator,
             threshold_strategy=threshold_strategy,
             selection_strategy=selection_strategy,
             labeling_strategy=labeling_strategy,
@@ -104,6 +160,61 @@ class TestFlexCon(TestCase):
 
         self.flexcon.transduction_ = np.full(10, -1)
         self.flexcon.labeled_iter_ = np.full(10, -1)
+
+    def _build_monitor_fixture(
+        self,
+        monitor_strategy: ModelHealthMonitor | None,
+        max_iter: int = 5,
+    ) -> tuple[FlexCon, np.ndarray, np.ndarray]:
+        X = np.array([
+            [0.1, 0.2],
+            [0.2, 0.1],
+            [0.8, 0.9],
+            [0.9, 0.8],
+            [0.15, 0.18],
+            [0.85, 0.88],
+        ])
+        y = np.array([0, 0, 1, 1, -1, -1])
+
+        selection_strategy = MagicMock()
+        selection_strategy.select_instances.return_value = np.array([0])
+
+        labeling_strategy = MagicMock()
+        labeling_strategy.label_instances.return_value = np.array([0])
+
+        threshold_strategy = MagicMock()
+        threshold_strategy.update_threshold.return_value = 0.8
+
+        estimator = ClassifierMock()
+        estimator.predict_proba.return_value = np.array([
+            [0.9, 0.1],
+            [0.2, 0.8],
+        ])
+
+        estimator.predict.return_value = np.array(
+            [0, 1]
+        )
+
+        with (
+            patch('mlabican.flexcon.clone', return_value=estimator),
+            patch(
+                'mlabican.flexcon.SelfTrainingClassifier',
+                return_value=estimator,
+            ),
+        ):
+            model = FlexCon(
+                estimator=estimator,
+                threshold_strategy=threshold_strategy,
+                selection_strategy=selection_strategy,
+                labeling_strategy=labeling_strategy,
+                monitor_strategy=monitor_strategy,
+                threshold=0.5,
+                max_iter=max_iter,
+                verbose=False,
+            )
+            model.update_memory = MagicMock()
+
+        return model, X, y
 
     def test_should_return_updated_cl_memory_by_weights_when_weights_are_passed(self):  # NOQA
         instances = list(range(10))
@@ -205,19 +316,6 @@ class TestFlexCon(TestCase):
             [0, 1]
         )
         self.flexcon.threshold_strategy.update_threshold.return_value = 0.5
-
-        self.flexcon.estimator_.predict_proba.return_value = np.array([
-            [0.3, 0.7],
-            [0.2, 0.8],
-            [0.1, 0.9],
-            [0.4, 0.6],
-            [0.5, 0.5],
-            [0.6, 0.4],
-            [0.7, 0.3],
-            [0.8, 0.2],
-            [0.9, 0.1],
-            [0.99, 0.01],
-        ])
 
         self.flexcon.fit(np.random.rand(10, 2), self.flexcon.transduction_)
 
@@ -333,3 +431,44 @@ class TestFlexCon(TestCase):
         self.assertEqual(self.flexcon.threshold, 0.5)
         # Estimator should fit twice in the loop + 1 final fit at the end = 3
         self.assertEqual(self.flexcon.estimator_.fit.call_count, 4)
+
+    @patch('mlabican.flexcon.FlexCon.calc_local_measure', return_value=0.4)
+    def test_complete_training_when_monitor_strategy_is_none(self, local):
+        model, X, y = self._build_monitor_fixture(
+            monitor_strategy=None,
+            max_iter=10,
+        )
+
+        model.fit(X, y)
+
+        self.assertEqual(model.health_history_, [])
+        self.assertEqual(model.termination_condition_, 'Label all instances')
+
+    def test_stop_early_when_health_monitor_detects_spike(self):
+        monitor = FakeSpikeMonitor(spike_on_iter=1)
+        model, X, y = self._build_monitor_fixture(monitor_strategy=monitor, max_iter=5)
+
+        model.fit(X, y)
+
+        self.assertEqual(monitor.calls, 1)
+        self.assertEqual(model.n_iter_, 1)
+        self.assertEqual(len(model.health_history_), 1)
+        self.assertTrue(model.health_history_[0].is_spike)
+        self.assertIn('spike', model.termination_condition_.lower())
+
+
+    @patch('mlabican.flexcon.FlexCon.calc_local_measure', return_value=0.9)
+    def test_stop_early_when_health_monitor_detects_convergence(self, local):
+        monitor = FakeConvergedMonitor(converge_on_iter=2)
+        model, X, y = self._build_monitor_fixture(
+            monitor_strategy=monitor,
+            max_iter=5,
+        )
+
+        model.fit(X, y)
+
+        self.assertEqual(monitor.calls, 2)
+        self.assertEqual(model.n_iter_, 2)
+        self.assertEqual(len(model.health_history_), 2)
+        self.assertTrue(model.health_history_[-1].is_converged)
+        self.assertIn('converged', model.termination_condition_.lower())
