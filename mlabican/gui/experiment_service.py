@@ -12,7 +12,7 @@ class ExperimentService:
 
     def start(
         self,
-        parameters: dict[str, float | list[str]],
+        parameters: dict[str, int | float | list[str]],
         on_progress: Callable[[float], None] | None = None,
         on_complete: Callable[[dict], None] | None = None,
         on_error: Callable[[str], None] | None = None,
@@ -49,7 +49,7 @@ class ExperimentService:
 
     def _execute(
         self,
-        parameters: dict[str, float | list[str]],
+        parameters: dict[str, int | float | list[str]],
         on_progress: Callable[[float], None] | None,
         on_complete: Callable[[dict], None] | None,
         on_error: Callable[[str], None] | None,
