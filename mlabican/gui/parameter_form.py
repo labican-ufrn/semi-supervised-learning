@@ -1,10 +1,7 @@
-import copy
-import threading
-
 import customtkinter as ctk
 
-from mlabican.experiment_runner import run_experiments
 from mlabican.gui import constants
+from mlabican.gui.experiment_service import ExperimentService
 from mlabican.gui.parameter_validation import validate_parameters
 from mlabican.gui.theme import ThemeColor
 
@@ -17,6 +14,8 @@ class ParameterForm(ctk.CTk):
         super().__init__()
 
         ctk.set_appearance_mode('dark')
+
+        self.experiment_service = ExperimentService()
 
         self.title('FlexCon - Configuração de Experimento')
         self.geometry(f'{constants.WINDOW_WIDTH}x{constants.WINDOW_HEIGHT}')
@@ -315,6 +314,7 @@ class ParameterForm(ctk.CTk):
         # Mostra a barra somente após a validação e o clique
         self.progress_bar.set(0)
         self.progress_bar.pack(pady=constants.PAD_Y_PROGRESS)
+
         self.status_label.configure(
             text='Executando experimentos...',
             text_color=ThemeColor.SUCCESS.value,
@@ -326,13 +326,21 @@ class ParameterForm(ctk.CTk):
             text='Executando...',
         )
 
-        parameters = copy.deepcopy(self.parameters)
-
-        threading.Thread(
-            target=self.execute_experiments,
-            args=(parameters,),
-            daemon=True,
-        ).start()
+        self.experiment_service.start(
+            parameters=self.parameters,
+            on_progress=lambda progress: self._run_on_ui_thread(
+                self.update_progress,
+                progress,
+            ),
+            on_complete=lambda results: self._run_on_ui_thread(
+                self.finish_experiments,
+                results,
+            ),
+            on_error=lambda error: self._run_on_ui_thread(
+                self.show_error,
+                error,
+            ),
+        )
 
     def update_progress(self, progress):
         """Update the progress bar with the current execution progress.
@@ -385,22 +393,3 @@ class ParameterForm(ctk.CTk):
             *args: Positional arguments passed to the callback.
         """
         self.after(0, lambda: callback(*args))
-
-    def execute_experiments(self, parameters):
-        """Run the experiments in a background thread and handle their results.
-
-        Args:
-            parameters: Validated configuration parameters for the experiments.
-        """
-        try:
-            results = run_experiments(
-                parameters,
-                progress_callback=lambda progress: self._run_on_ui_thread(
-                    self.update_progress,
-                    progress,
-                ),
-            )
-            self._run_on_ui_thread(self.finish_experiments, results)
-
-        except Exception as exc:
-            self._run_on_ui_thread(self.show_error, str(exc))
