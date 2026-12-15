@@ -73,7 +73,9 @@ class TestExperimentService(unittest.TestCase):
         )
 
         on_complete.assert_not_called()
-        on_error.assert_called_once_with('Falha no experimento')
+        on_error.assert_called_once_with(
+            "Ocorreu um erro inesperado durante o experimento."
+        )
 
     @patch('mlabican.gui.experiment_service.run_experiments')
     def test_progress_callback(self, mock_run):
