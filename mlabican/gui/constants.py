@@ -28,7 +28,7 @@ ENTRY_HEIGHT = 32
 BUTTON_WIDTH = 390
 BUTTON_HEIGHT = 36
 CHECKBOX_SIZE = 18
-EXPORT_BUTTON_WIDTH = 110
+EXPORT_BUTTON_WIDTH = 35
 EXPORT_BUTTON_HEIGHT = 30
 
 # Dimensões da barra de progresso
@@ -59,7 +59,7 @@ PAD_Y_CLASSIFIER = 3
 
 # Espaçamentos dos botões
 PAD_Y_BUTTON = (7, 5)
-PAD_X_EXPORT_BUTTON = (10, 0)
+PAD_X_EXPORT_BUTTON = (0, 50)
 
 # Espaçamentos da barra e mensagem
 PAD_Y_PROGRESS = (5, 2)

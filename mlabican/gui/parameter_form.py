@@ -77,7 +77,12 @@ class ParameterForm(ctk.CTk):
             command=self.export_configuration,
         )
 
-        self.button_export.grid(row=0, column=1, sticky='e')
+        self.button_export.grid(
+            row=0,
+            column=1,
+            sticky='e',
+            padx=constants.PAD_X_EXPORT_BUTTON,
+        )
 
         # Percentual de dados rotulados
         self.label_percentage = ctk.CTkLabel(
@@ -270,7 +275,11 @@ class ParameterForm(ctk.CTk):
             hover_color=ThemeColor.PRIMARY_HOVER.value,
             command=self.collect_parameters,
         )
-        self.button_confirm.pack(pady=constants.PAD_Y_BUTTON)
+        self.button_confirm.pack(
+            anchor='w',
+            padx=constants.PAD_X_FIELD,
+            pady=constants.PAD_Y_BUTTON,
+        )
 
         # Barra de progresso
         self.progress_bar = ctk.CTkProgressBar(
