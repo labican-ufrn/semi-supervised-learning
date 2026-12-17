@@ -7,11 +7,6 @@ from mlabican.flexcon import FlexCon
 from mlabican.monitoring.base import HealthReport, ModelHealthMonitor
 
 
-def array_side_effect(items):
-    it = iter(items)
-    return lambda *args, **kwargs: next(it)
-
-
 class FakeSpikeMonitor(ModelHealthMonitor):
     def __init__(self, spike_on_iter: int = 1) -> None:
         super().__init__(0.05, 0.005, 3, 3)
@@ -471,6 +466,7 @@ class TestFlexCon(TestCase):
 
         self.assertEqual(monitor.calls, 1)
         self.assertEqual(model.n_iter_, 1)
+
         self.assertEqual(len(model.health_history_), 1)
         self.assertTrue(model.health_history_[-1].is_converged)
         self.assertIn('converged', model.termination_condition_.lower())
