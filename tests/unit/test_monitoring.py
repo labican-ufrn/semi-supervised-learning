@@ -36,6 +36,39 @@ class TestModelHealthMonitor(TestCase):
             patience=4,
         )
 
+    def test_should_raise_value_error_when_health_monitor_instantiated(self):
+        with self.assertRaises(ValueError):
+            self.monitor = DummyModelHealthMonitor(
+                spike_threshold=0.2,
+                convergence_threshold=-0.004,
+                window=4,
+                patience=4,
+            )
+
+        with self.assertRaises(ValueError):
+            self.monitor = DummyModelHealthMonitor(
+                spike_threshold=0.2,
+                convergence_threshold=0.004,
+                window=1,
+                patience=4,
+            )
+
+        with self.assertRaises(ValueError):
+            self.monitor = DummyModelHealthMonitor(
+                spike_threshold=0.2,
+                convergence_threshold=0.004,
+                window=4,
+                patience=1,
+            )
+
+        with self.assertRaises(ValueError):
+            self.monitor = DummyModelHealthMonitor(
+                spike_threshold=-0.2,
+                convergence_threshold=0.004,
+                window=4,
+                patience=4,
+            )
+
     def test_should_raise_type_error_when_instantiated(self):
         with self.assertRaises(TypeError):
             ModelHealthMonitor()

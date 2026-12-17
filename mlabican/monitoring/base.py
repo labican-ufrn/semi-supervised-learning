@@ -64,9 +64,9 @@ class ModelHealthMonitor(ABC):
             raise ValueError('window must be at least 2.')
         if patience < 2:
             raise ValueError('patience must be at least 2.')
-        if convergence_threshold < 0:
+        if convergence_threshold <= 0:
             raise ValueError('convergence_threshold must be non-negative.')
-        if spike_threshold < 0:
+        if spike_threshold <= 0:
             raise ValueError('spike_threshold must be non-negative.')
 
         self.last_report: HealthReport | None = None
