@@ -97,6 +97,14 @@ class TestModelHealthMonitor(TestCase):
 
         self.assertTrue(self.monitor._is_spike(current_score=0.9))
 
+    def test_should_return_true_when_is_spike_history_is_higher_than_thr(
+        self,
+    ):
+        self.monitor._history = [0.9]
+        self.monitor.spike_threshold = 0.3
+
+        self.assertTrue(self.monitor._is_spike(current_score=0.4))
+
     def test_should_return_false_when_is_spike_current_score_is_lower_than_thr(
         self,
     ):
@@ -316,7 +324,10 @@ class TestStabilityMonitor(TestCase):
 
         self.assertAlmostEqual(score, expected_score, places=5)
 
-        self.assertDictEqual(dict(self.monitor.last_report.details), except_details)
+        self.assertDictEqual(
+            dict(self.monitor.last_report.details),
+            except_details,
+        )
         self.assertFalse(self.monitor.last_report.is_converged)
         self.assertFalse(self.monitor.last_report.is_spike)
         self.assertListEqual(self.monitor._history, expected_history)
@@ -360,7 +371,10 @@ class TestStabilityMonitor(TestCase):
 
         self.assertAlmostEqual(score, expected_score, places=5)
 
-        self.assertDictEqual(dict(self.monitor.last_report.details), except_details)
+        self.assertDictEqual(
+            dict(self.monitor.last_report.details),
+            except_details,
+        )
         self.assertFalse(self.monitor.last_report.is_converged)
         self.assertTrue(self.monitor.last_report.is_spike)
         self.assertListEqual(self.monitor._history, expected_history)
@@ -389,7 +403,9 @@ class TestStabilityMonitor(TestCase):
 
         for _ in range(3):
             self.monitor.check_health(
-                transduction=transduction, labeled_mask=mask, probabilities=prob
+                transduction=transduction,
+                labeled_mask=mask,
+                probabilities=prob,
             )
 
         score = self.monitor.check_health(

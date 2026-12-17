@@ -139,7 +139,9 @@ class ModelHealthMonitor(ABC):
         """
         if not self._history:
             return False
-        return bool((current_score - self._history[-1]) > self.spike_threshold)
+        return bool(
+            abs(current_score - self._history[-1]) > self.spike_threshold
+        )
 
     def _is_converged(self) -> bool:
         """Checks whether recent risk scores have stabilized within
