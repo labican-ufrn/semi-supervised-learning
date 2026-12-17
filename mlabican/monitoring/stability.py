@@ -29,9 +29,13 @@ class StabilityMonitor(ModelHealthMonitor):
         convergence (float, optional): The maximum standard deviation
             allowed across trailing scores to consider the training
             state converged. Defaults to 0.005.
-        patience (int, optional): The number of consecutive trailing
-            health checks used to evaluate convergence stability.
-            Defaults to 3.
+        window: Number of recent smoothed iterations considered for the
+            calculation of the standard deviation. Must be >= 2 to allow
+            sample size calculation (ddof=1). Larger values make
+            detection more conservative.
+        patience: Number of consecutive checks in which the variation
+            must remain below `convergence` before confirming convergence.
+            Prevents premature stops at temporary plateaus. Defaults to 3.
     """
 
     def __init__(
@@ -39,9 +43,15 @@ class StabilityMonitor(ModelHealthMonitor):
         high_entropy_cutoff: float = 0.85,
         spike_threshold: float = 0.05,
         convergence: float = 0.005,
+        window: int = 3,
         patience: int = 3,
-    ):
-        super().__init__(spike_threshold, convergence, patience)
+    ) -> None:
+        super().__init__(
+            spike_threshold=spike_threshold,
+            convergence_threshold=convergence,
+            window=window,
+            patience=patience,
+        )
         self.high_entropy_cutoff = high_entropy_cutoff
 
     def check_health(
@@ -49,7 +59,7 @@ class StabilityMonitor(ModelHealthMonitor):
         transduction: np.ndarray,
         labeled_mask: np.ndarray,
         probabilities: np.ndarray,
-    ) -> HealthReport:
+    ) -> float:
         unlabeled_count = int(np.sum(~labeled_mask))
         n_classes = None if probabilities is None else probabilities.shape[1]
 

@@ -150,6 +150,7 @@ class FlexCon(SelfTrainingClassifier):
 
     def _should_stop_from_health(
         self,
+        transduction: np.ndarray,
         probabilities: np.ndarray,
         has_label: np.ndarray,
     ) -> bool:
@@ -158,6 +159,8 @@ class FlexCon(SelfTrainingClassifier):
         stop.
 
         Args:
+            transduction (np.ndarray): Predictions made by the model in
+                the current iteration.
             probabilities (np.ndarray): Predicted class probabilities
                 for the unlabeled instances evaluated in the current
                 iteration.
@@ -168,11 +171,8 @@ class FlexCon(SelfTrainingClassifier):
             bool: True if a spike or convergence was detected, False
                 otherwise.
         """
-        if self.health_monitor_strategy is None:
-            return False
-
         score = self.health_monitor_strategy.check_health(
-            transduction=self.transduction_,
+            transduction=transduction,
             labeled_mask=has_label,
             probabilities=probabilities,
         )
@@ -208,8 +208,11 @@ class FlexCon(SelfTrainingClassifier):
         # 1. Initialization
         self.n_iter_ = 0
         self.termination_condition_: str = ''
-        self.health_history_ = []
         has_label = y != -1
+
+        if self.health_monitor_strategy:
+            self.health_history_ = []
+            self.health_monitor_strategy.reset()
 
         self.transduction_ = np.copy(y)
         self.labeled_iter_ = np.full_like(y, -1)
@@ -234,8 +237,17 @@ class FlexCon(SelfTrainingClassifier):
             # We map local unlabeled indices back to global X indices
             unlabeled_indices = np.where(unlabeled)[0]
 
-            if self._should_stop_from_health(prob, has_label):
-                break
+            if self.health_monitor_strategy:
+                pred_full = self.transduction_.copy()
+                pred_full[unlabeled] = pred
+                prob_full = self.estimator_.predict_proba(X)
+
+                if self._should_stop_from_health(
+                    pred_full,
+                    prob_full,
+                    has_label,
+                ):
+                    break
 
             if self.n_iter_ == 1:
                 threshold_kwargs = {
@@ -316,10 +328,12 @@ class FlexCon(SelfTrainingClassifier):
 
         self.estimator_.fit(X[has_label], self.transduction_[has_label])
 
-        if self.n_iter_ == self.max_iter:
-            self.termination_condition_ = 'Max iterations'
-        elif all(has_label):
-            self.termination_condition_ = 'Label all instances'
+        if not self.termination_condition_:
+            self.termination_condition_ = (
+                'Max iterations'
+                if self.n_iter_ == self.max_iter
+                else 'Label all instances'
+            )
 
         self.classes_ = np.unique(y[y != -1])
 

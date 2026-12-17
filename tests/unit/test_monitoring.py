@@ -31,8 +31,9 @@ class TestModelHealthMonitor(TestCase):
     def setUp(self):
         self.monitor = DummyModelHealthMonitor(
             spike_threshold=0.2,
-            convergence=0.004,
-            patience=0,
+            convergence_threshold=0.004,
+            window=4,
+            patience=4,
         )
 
     def test_should_raise_type_error_when_instantiated(self):
@@ -44,8 +45,9 @@ class TestModelHealthMonitor(TestCase):
     ):
         monitor = UnimplementedModelHealthMonitor(
             spike_threshold=0.2,
-            convergence=0.004,
-            patience=0,
+            convergence_threshold=0.004,
+            window=4,
+            patience=4,
         )
         with self.assertRaises(NotImplementedError):
             monitor.check_health(
@@ -87,7 +89,8 @@ class TestModelHealthMonitor(TestCase):
     ):
         self.monitor._history = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
         self.monitor.patience = 1
-        self.monitor.convergence = 1
+        self.monitor.convergence_threshold = 1
+        self.monitor._stable_steps = 3
 
         self.assertTrue(self.monitor._is_converged())
 
@@ -155,7 +158,7 @@ class TestStabilityMonitor(TestCase):
                 self.assertEqual(score, except_score)
 
                 self.assertDictEqual(
-                    self.monitor.last_report.details,
+                    dict(self.monitor.last_report.details),
                     except_details,
                 )
                 self.assertFalse(self.monitor.last_report.is_converged)
@@ -180,7 +183,7 @@ class TestStabilityMonitor(TestCase):
         self.assertEqual(score, except_score)
 
         self.assertDictEqual(
-            self.monitor.last_report.details,
+            dict(self.monitor.last_report.details),
             except_details,
         )
         self.assertFalse(self.monitor.last_report.is_converged)
@@ -213,7 +216,7 @@ class TestStabilityMonitor(TestCase):
         self.assertEqual(score, expected_score)
 
         self.assertDictEqual(
-            self.monitor.last_report.details,
+            dict(self.monitor.last_report.details),
             except_details,
         )
         self.assertFalse(self.monitor.last_report.is_converged)
@@ -245,7 +248,7 @@ class TestStabilityMonitor(TestCase):
         self.assertAlmostEqual(score, expected_score)
 
         self.assertDictEqual(
-            self.monitor.last_report.details,
+            dict(self.monitor.last_report.details),
             except_details,
         )
         self.assertFalse(self.monitor.last_report.is_converged)
@@ -280,7 +283,7 @@ class TestStabilityMonitor(TestCase):
 
         self.assertAlmostEqual(score, expected_score, places=5)
 
-        self.assertDictEqual(self.monitor.last_report.details, except_details)
+        self.assertDictEqual(dict(self.monitor.last_report.details), except_details)
         self.assertFalse(self.monitor.last_report.is_converged)
         self.assertFalse(self.monitor.last_report.is_spike)
         self.assertListEqual(self.monitor._history, expected_history)
@@ -324,7 +327,7 @@ class TestStabilityMonitor(TestCase):
 
         self.assertAlmostEqual(score, expected_score, places=5)
 
-        self.assertDictEqual(self.monitor.last_report.details, except_details)
+        self.assertDictEqual(dict(self.monitor.last_report.details), except_details)
         self.assertFalse(self.monitor.last_report.is_converged)
         self.assertTrue(self.monitor.last_report.is_spike)
         self.assertListEqual(self.monitor._history, expected_history)
@@ -338,7 +341,7 @@ class TestStabilityMonitor(TestCase):
             'hard_ratio': 0.75,
             'unlabeled_count': 2,
         }
-        expected_history: list[float] = [expected_score, expected_score]
+        expected_history: list[float] = [expected_score] * 4
 
         transduction = np.array([-1, -1])
         mask = transduction != -1
@@ -351,9 +354,10 @@ class TestStabilityMonitor(TestCase):
             ]
         )
 
-        score = self.monitor.check_health(
-            transduction=transduction, labeled_mask=mask, probabilities=prob
-        )
+        for _ in range(3):
+            self.monitor.check_health(
+                transduction=transduction, labeled_mask=mask, probabilities=prob
+            )
 
         score = self.monitor.check_health(
             transduction=transduction, labeled_mask=mask, probabilities=prob
@@ -361,8 +365,12 @@ class TestStabilityMonitor(TestCase):
 
         self.assertAlmostEqual(score, expected_score, places=5)
 
-        self.assertDictEqual(self.monitor.last_report.details, except_details)
+        self.assertDictEqual(
+            dict(self.monitor.last_report.details),
+            except_details,
+        )
         self.assertTrue(self.monitor.last_report.is_converged)
+        self.assertEqual(self.monitor._stable_steps, 2)
         self.assertFalse(self.monitor.last_report.is_spike)
         self.assertListEqual(self.monitor._history, expected_history)
 
@@ -430,7 +438,7 @@ class TestPredictionDriftMonitor(TestCase):
 
         self.assertEqual(score, expected_score)
         self.assertDictEqual(
-            self.monitor.last_report.details, expected_details
+            dict(self.monitor.last_report.details), expected_details
         )
         self.assertFalse(self.monitor.last_report.is_converged)
         self.assertFalse(self.monitor.last_report.is_spike)
@@ -467,7 +475,7 @@ class TestPredictionDriftMonitor(TestCase):
 
         self.assertEqual(score, expected_score)
         self.assertDictEqual(
-            self.monitor.last_report.details, expected_details
+            dict(self.monitor.last_report.details), expected_details
         )
         self.assertFalse(self.monitor.last_report.is_converged)
         self.assertFalse(self.monitor.last_report.is_spike)
@@ -522,7 +530,7 @@ class TestPredictionDriftMonitor(TestCase):
         # Compared: idx 0 (labeled, no flip) + idx 3 (unlabeled, flipped) -> 1 / 2 = 0.5
         self.assertEqual(score, expected_score)
         self.assertDictEqual(
-            self.monitor.last_report.details, expected_details
+            dict(self.monitor.last_report.details), expected_details
         )
 
     def test_zero_denominator_when_all_samples_become_labeled(self):
@@ -583,8 +591,20 @@ class TestPredictionDriftMonitor(TestCase):
 
         score = monitor.check_health(np.array([1, 1, 1, 0]), mask, None)
         self.assertEqual(score, 0.25)
+        self.assertFalse(monitor.last_report.is_converged)
+        self.assertEqual(monitor._stable_steps, 1)
+
+        score = monitor.check_health(np.array([1, 1, 1, 1]), mask, None)
+        self.assertEqual(score, 0.25)
+        self.assertFalse(monitor.last_report.is_converged)
+        self.assertEqual(monitor._stable_steps, 2)
+
+        score = monitor.check_health(np.array([1, 1, 1, 0]), mask, None)
+        self.assertEqual(score, 0.25)
         self.assertTrue(monitor.last_report.is_converged)
+        self.assertEqual(monitor._stable_steps, 3)
 
         score = monitor.check_health(np.array([1, 1, 1, 1]), mask, None)
         self.assertEqual(score, 0.25)
         self.assertTrue(monitor.last_report.is_converged)
+        self.assertEqual(monitor._stable_steps, 4)

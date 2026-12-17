@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from types import MappingProxyType
 
 import numpy as np
 
@@ -9,10 +10,18 @@ class HealthReport:
     """Stores health metrics and state signals produced by a monitor."""
 
     score: float
-    is_converged: bool = False
-    is_spike: bool = False
-    decision_change_rate: float | None = None
-    details: dict[str, float | int] = field(default_factory=dict)
+    is_converged: bool
+    is_spike: bool
+    decision_change_rate: float
+    details: dict[str, float | int]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.details, MappingProxyType):
+            object.__setattr__(
+                self,
+                'details',
+                MappingProxyType(dict(self.details)),
+            )
 
 
 class ModelHealthMonitor(ABC):
@@ -28,26 +37,58 @@ class ModelHealthMonitor(ABC):
             None if no health check has been executed yet.
         history: A chronological list of recorded risk scores from past
             health checks, ranging from 0.0 to 1.0.
+        window: Number of recent smoothed iterations considered for the
+            calculation of the standard deviation. Must be >= 2 to allow
+            sample size calculation (ddof=1). Larger values make
+            detection more conservative.
+        patience: Number of consecutive checks in which the variation
+            must remain below `convergence` before confirming convergence.
+            Prevents premature stops at temporary plateaus.
+
+    Raises:
+        ValueError: minimum acceptable values for the parameters
+            - `window < 2`
+            - `patience < 2`
+            - `spike_threshold < 0`
+            - `convergence_threshold < 0`
     """
 
     def __init__(
         self,
         spike_threshold: float,
-        convergence: float,
+        convergence_threshold: float,
+        window: int,
         patience: int,
     ):
+        if window < 2:
+            raise ValueError('window must be at least 2.')
+        if patience < 2:
+            raise ValueError('patience must be at least 2.')
+        if convergence_threshold < 0:
+            raise ValueError('convergence_threshold must be non-negative.')
+        if spike_threshold < 0:
+            raise ValueError('spike_threshold must be non-negative.')
+
         self.last_report: HealthReport | None = None
-        self._history: list[float] = []
+        self._history: list[float]
         self.spike_threshold = spike_threshold
-        self.convergence = convergence
+        self.convergence_threshold = convergence_threshold
         self.patience = patience
+        self.window = window
+        self._stable_steps: int
+
+        self.reset()
+
+    def reset(self):
+        self._history = []
+        self._stable_steps = 0
 
     @abstractmethod
     def check_health(
         self,
         transduction: np.ndarray,
         labeled_mask: np.ndarray,
-        probabilities: np.ndarray | None = None,
+        probabilities: np.ndarray,
     ) -> float:
         """Evaluate model health, update `last_report`, and return a
         risk score.
@@ -64,8 +105,7 @@ class ModelHealthMonitor(ABC):
             labeled_mask (np.ndarray): boolean array where True
                 indicates initially labeled samples and False indicates
                 unlabeled samples.
-            probabilities (np.ndarray | None). Class probabilities.
-                Defaults to None.
+            probabilities (np.ndarray). Class probabilities.
 
         Raises:
             NotImplementedError: If you use superclass method.
@@ -105,13 +145,23 @@ class ModelHealthMonitor(ABC):
         """Checks whether recent risk scores have stabilized within
         convergence.
 
-        Computes the standard deviation of the most recent `patience`
+        Computes the standard deviation of the most recent `window`
         entries in `self.history` to detect whether model health
         fluctuations have settled.
 
         Returns:
-            bool: True when the last `patience` scores vary less than `convergence`.
+            bool: True when the last `window` scores vary less than
+                `convergence`. The true returns after `patience`
+                consecutive times occurs.
         """
-        if len(self._history) < self.patience:
+        if len(self._history) < self.window:
             return False
-        return bool(np.std(self._history[-self.patience :]) < self.convergence)
+
+        std = np.std(self._history[-self.window :], ddof=1)
+
+        if std < self.convergence_threshold:
+            self._stable_steps += 1
+        else:
+            self._stable_steps = 0
+
+        return self._stable_steps >= self.patience

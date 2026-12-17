@@ -14,7 +14,7 @@ def array_side_effect(items):
 
 class FakeSpikeMonitor(ModelHealthMonitor):
     def __init__(self, spike_on_iter: int = 1) -> None:
-        super().__init__(spike_threshold=0.05, convergence=0.005, patience=3)
+        super().__init__(0.05, 0.005, 3, 3)
         self.spike_on_iter = spike_on_iter
         self.calls: int = 0
 
@@ -33,13 +33,14 @@ class FakeSpikeMonitor(ModelHealthMonitor):
             is_converged=False,
             is_spike=is_spike,
             decision_change_rate=0.0,
+            details={},
         )
         return score
 
 
 class FakeConvergedMonitor(ModelHealthMonitor):
     def __init__(self, converge_on_iter: int = 2) -> None:
-        super().__init__(spike_threshold=0.5, convergence=0.01, patience=2)
+        super().__init__(0.5, 0.01, 2, 2)
         self.converge_on_iter = converge_on_iter
         self.calls: int = 0
 
@@ -58,6 +59,7 @@ class FakeConvergedMonitor(ModelHealthMonitor):
             is_converged=is_converged,
             is_spike=False,
             decision_change_rate=0.0,
+            details={},
         )
         return score
 
@@ -441,7 +443,8 @@ class TestFlexCon(TestCase):
 
         model.fit(X, y)
 
-        self.assertEqual(model.health_history_, [])
+        self.assertFalse(hasattr(model, "health_history_"))
+
         self.assertEqual(model.termination_condition_, 'Label all instances')
 
     def test_stop_early_when_health_monitor_detects_spike(self):
@@ -459,16 +462,15 @@ class TestFlexCon(TestCase):
 
     @patch('mlabican.flexcon.FlexCon.calc_local_measure', return_value=0.9)
     def test_stop_early_when_health_monitor_detects_convergence(self, local):
-        monitor = FakeConvergedMonitor(converge_on_iter=2)
+        monitor = FakeConvergedMonitor(converge_on_iter=1)
         model, X, y = self._build_monitor_fixture(
             monitor_strategy=monitor,
             max_iter=5,
         )
-
         model.fit(X, y)
 
-        self.assertEqual(monitor.calls, 2)
-        self.assertEqual(model.n_iter_, 2)
-        self.assertEqual(len(model.health_history_), 2)
+        self.assertEqual(monitor.calls, 1)
+        self.assertEqual(model.n_iter_, 1)
+        self.assertEqual(len(model.health_history_), 1)
         self.assertTrue(model.health_history_[-1].is_converged)
         self.assertIn('converged', model.termination_condition_.lower())

@@ -24,12 +24,23 @@ class PredictionDriftMonitor(ModelHealthMonitor):
         score_mode: str = 'aggregate',
         spike_threshold: float = 0.10,
         convergence: float = 0.005,
+        window: int = 3,
         patience: int = 3,
     ) -> None:
-        super().__init__(spike_threshold, convergence, patience)
+        super().__init__(
+            spike_threshold=spike_threshold,
+            convergence_threshold=convergence,
+            window=window,
+            patience=patience,
+        )
         self.score_mode = score_mode
-        self._prev_transduction: np.ndarray | None = None
-        self._prev_labeled_mask: np.ndarray | None = None
+        self._prev_transduction: np.ndarray | None
+        self._prev_labeled_mask: np.ndarray | None
+
+    def reset(self):
+        super().reset()
+        self._prev_transduction = None
+        self._prev_labeled_mask = None
 
     @property
     def score_mode(self) -> str:
