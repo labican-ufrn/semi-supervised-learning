@@ -27,3 +27,9 @@ def after_step(context: MlabicanContext, step):
     if BEHAVE_DEBUG_ON_ERROR and step.status == "failed":
         import ipdb
         ipdb.post_mortem(step.exc_traceback)
+
+def after_scenario(context, scenario):
+    temp_dir = getattr(context, "temp_dir", None)
+
+    if temp_dir is not None:
+        temp_dir.cleanup()
