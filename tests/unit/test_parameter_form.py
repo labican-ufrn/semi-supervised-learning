@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from mlabican.gui.parameter_form import ParameterForm
 from mlabican.gui.theme import ThemeColor
@@ -245,3 +245,22 @@ class TestParameterForm(unittest.TestCase):
             self.app.button_confirm.cget('state'),
             'normal',
         )
+
+    def test_run_on_ui_thread(self):
+        """Verify callbacks are scheduled on the UI thread with the correct arguments."""
+        form = ParameterForm.__new__(ParameterForm)
+        form.after = Mock()
+
+        callback = Mock()
+
+        form._run_on_ui_thread(callback, "teste")
+
+        form.after.assert_called_once()
+
+        delay, scheduled_callback = form.after.call_args.args
+
+        self.assertEqual(delay, 0)
+
+        scheduled_callback()
+
+        callback.assert_called_once_with("teste")
