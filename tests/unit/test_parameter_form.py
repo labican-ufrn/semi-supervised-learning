@@ -212,8 +212,7 @@ class TestParameterForm(unittest.TestCase):
 
         self.assertEqual(
             self.app.status_label.cget('text'),
-            'Experimentos concluídos com sucesso! '
-            '2 resultados gerados.',
+            'Experimentos concluídos com sucesso! 2 resultados gerados.',
         )
 
         self.assertEqual(
