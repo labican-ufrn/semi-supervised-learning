@@ -31,7 +31,7 @@ class TestYamlExport(unittest.TestCase):
 
     def test_save_yaml_preserves_unicode(self):
         parameters = {
-            'classifiers': ['Naive Bayes'],
+            'classifiers': ['Naïve Bayes'],
         }
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -41,7 +41,7 @@ class TestYamlExport(unittest.TestCase):
 
             content = file_path.read_text(encoding='utf-8')
 
-            self.assertIn('Naive Bayes', content)
+            self.assertIn('Naïve Bayes', content)
 
 
 if __name__ == '__main__':
