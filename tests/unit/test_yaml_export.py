@@ -8,6 +8,12 @@ from mlabican.gui.yaml_export import save_yaml_configuration
 
 
 class TestYamlExport(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.output_path = Path(self.temp_dir.name) / 'config.yaml'
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
 
     def test_save_yaml_configuration(self):
         parameters = {
@@ -17,32 +23,22 @@ class TestYamlExport(unittest.TestCase):
             'classifiers': ['KNN', 'Random Forest'],
         }
 
-        with tempfile.TemporaryDirectory() as temp_dir:
-            file_path = Path(temp_dir) / 'config.yaml'
+        save_yaml_configuration(parameters, self.output_path)
 
-            save_yaml_configuration(parameters, file_path)
+        self.assertTrue(self.output_path.exists())
 
-            self.assertTrue(file_path.exists())
-
-            with open(file_path, encoding='utf-8') as file:
-                saved_parameters = yaml.safe_load(file)
-
-            self.assertEqual(saved_parameters, parameters)
+        self.assertEqual(
+            yaml.safe_load(self.output_path.read_text(encoding='utf-8')),
+            parameters,
+        )
 
     def test_save_yaml_preserves_unicode(self):
         parameters = {
             'classifiers': ['Naïve Bayes'],
         }
 
-        with tempfile.TemporaryDirectory() as temp_dir:
-            file_path = Path(temp_dir) / 'config.yaml'
+        save_yaml_configuration(parameters, self.output_path)
 
-            save_yaml_configuration(parameters, file_path)
+        content = self.output_path.read_text(encoding='utf-8')
 
-            content = file_path.read_text(encoding='utf-8')
-
-            self.assertIn('Naïve Bayes', content)
-
-
-if __name__ == '__main__':
-    unittest.main()
+        self.assertIn('Naïve Bayes', content)
