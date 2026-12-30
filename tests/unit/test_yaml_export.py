@@ -8,7 +8,6 @@ from mlabican.gui.yaml_export import save_yaml_configuration
 
 
 class TestYamlExport(unittest.TestCase):
-
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.output_path = Path(self.temp_dir.name) / 'config.yaml'
@@ -43,7 +42,3 @@ class TestYamlExport(unittest.TestCase):
         content = self.output_path.read_text(encoding='utf-8')
 
         self.assertIn('Naïve Bayes', content)
-
-
-if __name__ == '__main__':
-    unittest.main()
