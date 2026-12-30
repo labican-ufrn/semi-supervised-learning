@@ -68,6 +68,7 @@ dev = [
 
 gui = [
     "customtkinter==6.0.0",
+    "PyYAML",
 ]
 
 pipeline = [
